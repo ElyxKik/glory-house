@@ -1,6 +1,7 @@
 "use client";
 import { createContext, useContext, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
+import { Modal } from "@/components/ui";
 import type { Role, SchoolClass, SchoolRequest, StaffUser, Student, Transaction } from "@/lib/types";
 type Store = { role: Role; name: string; setRole: (r: Role) => void; students: Student[]; classes: SchoolClass[]; requests: SchoolRequest[]; transactions: Transaction[]; users: StaffUser[]; addStudent: (v: Omit<Student,"id"|"status">) => void; addClass: (v: Omit<SchoolClass,"id"|"students">) => void; addRequest: (v: Pick<SchoolRequest,"subject"|"details"|"category"|"amount">) => void; decideRequest:(id:string,a:boolean)=>Promise<boolean>; addTransaction:(v:Omit<Transaction,"id"|"status"|"date">)=>void; decideTransaction:(id:string,a:boolean)=>Promise<boolean>; addUser:(v:Pick<StaffUser,"name"|"email"|"role">)=>void; toggleUser:(id:string)=>void };
 const C = createContext<Store|null>(null);
@@ -9,6 +10,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   const [data, setData] = useState({ role: "direction" as Role, name: "", students: [] as Student[], classes: [] as SchoolClass[], requests: [] as SchoolRequest[], transactions: [] as Transaction[], users: [] as StaffUser[] });
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
+  const [balanceModalOpen, setBalanceModalOpen] = useState(false);
   const publicPage = ["/connexion", "/nouveau-mot-de-passe", "/"].includes(path);
   async function load() {
     const response = await fetch("/api/store", { cache: "no-store" });
@@ -31,10 +33,17 @@ export function Providers({ children }: { children: React.ReactNode }) {
       }
       await load();
       return true;
-    } catch(e) { setError(e instanceof Error ? e.message : "Opération impossible."); return false; }
+    } catch(e) {
+      const message = e instanceof Error ? e.message : "Opération impossible.";
+      if (/solde disponible|solde insuffisant/i.test(message)) {
+        setError("");
+        setBalanceModalOpen(true);
+      } else setError(message);
+      return false;
+    }
   }
   const value: Store = { ...data, setRole: () => {}, addStudent: value => { void mutate("addStudent", { value }); }, addClass: value => { void mutate("addClass", { value }); }, addRequest: value => { void mutate("addRequest", { value }); }, decideRequest: (id,approved) => mutate("decideRequest", { id,approved }), addTransaction: value => { void mutate("addTransaction", { value }); }, decideTransaction: (id,approved) => mutate("decideTransaction", { id,approved }), addUser: () => setError("Utilisez la page Utilisateurs."), toggleUser: () => setError("Modification du statut indisponible.") };
   const denied = loaded && ((path.startsWith("/direction") && data.role === "finance") || (path.startsWith("/finance") && data.role === "direction") || (["/utilisateurs", "/validations"].includes(path) && data.role !== "principal_admin"));
-  return <C.Provider value={value}>{error && <p role="alert">{error}</p>}{publicPage ? children : denied ? <p>Accès refusé pour votre rôle.</p> : loaded ? children : <p>Chargement des données…</p>}</C.Provider>;
+  return <C.Provider value={value}>{error && <p role="alert">{error}</p>}{publicPage ? children : denied ? <p>Accès refusé pour votre rôle.</p> : loaded ? children : <p>Chargement des données…</p>}{balanceModalOpen && <Modal title="Solde insuffisant" text="Le montant demandé dépasse le solde disponible. Réduisez le montant ou attendez de nouvelles entrées approuvées." onClose={() => setBalanceModalOpen(false)}><div className="form-actions"><button className="btn primary" onClick={() => setBalanceModalOpen(false)}>Compris</button></div></Modal>}</C.Provider>;
 }
 export function useStore() { const value = useContext(C); if (!value) throw new Error("Store unavailable"); return value; }
