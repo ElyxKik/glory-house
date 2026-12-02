@@ -2,6 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { sameOrigin } from "@/lib/same-origin";
 import { NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { classLevels, isCurrency } from "@/lib/types";
 import { formatDate } from "@/lib/date";
 
 export async function GET() {
@@ -19,7 +20,7 @@ export async function GET() {
     classes: classes.map(c => ({ ...c, teacher: c.teacher ?? "", students: students.filter(s => s.class_id === c.id).length })),
     students: students.map(s => ({ id: s.id, name: s.full_name, gender: s.gender ?? "", className: classes.find(c => c.id === s.class_id)?.name ?? "", guardian: s.guardian_name ?? "", phone: s.guardian_phone ?? "", status: s.status ?? "Actif" })),
     requests: (results[3].data as unknown as Record<string, any>[]).map(r => ({ ...r, category: r.category ?? "", requestedBy: profileNames.get(r.requested_by) ?? "Auteur inconnu", createdAt: formatDate(r.created_at, true) })),
-    transactions: profile.role === "direction" ? [] : (results[4].data as unknown as Record<string, any>[]).map(t => ({ ...t, date: formatDate(t.created_at, true) })), users: []
+    transactions: profile.role === "direction" ? [] : (results[4].data as unknown as Record<string, any>[]).map(t => ({ ...t, studentId: t.student_id ?? null, date: formatDate(t.created_at, true) })), users: []
   }, { headers: { "Cache-Control": "no-store" } });
 }
 
@@ -34,24 +35,35 @@ export async function POST(request: Request) {
     const permissions: Record<string, string[]> = { addStudent: ["direction", "principal_admin"], addClass: ["direction", "principal_admin"], addRequest: ["direction"], decideRequest: ["principal_admin"], addTransaction: ["finance"], decideTransaction: ["principal_admin"] };
     if (!permissions[action]?.includes(profile?.role)) return NextResponse.json({ error: "Permission refusée." }, { status: 403 });
     let result;
-    if (action === "addClass") result = await db.from("classes").insert({ name: v.name, level: v.level, capacity: v.capacity, teacher: v.teacher });
+    if (action === "addClass") {
+      if (!classLevels.some(level => level === v.level)) {
+        return NextResponse.json({ error: "Sélectionnez un degré scolaire valide." }, { status: 400 });
+      }
+      result = await db.from("classes").insert({ name: v.name, level: v.level, teacher: v.teacher });
+    }
     if (action === "addStudent") {
       const { data: c } = await db.from("classes").select("id").eq("name", v.className).single();
       if (!c) return NextResponse.json({ error: "Classe introuvable." }, { status: 400 });
       result = await db.from("students").insert({ full_name: v.name, gender: v.gender, guardian_name: v.guardian, guardian_phone: v.phone, class_id: c.id });
     }
     if (action === "addRequest") {
-      if (v.amount != null && (!Number.isFinite(v.amount) || v.amount <= 0)) return NextResponse.json({ error: "Le montant doit être supérieur à zéro." }, { status: 400 });
-      result = await db.from("school_requests").insert({ subject: v.subject, details: v.details, category: v.category, amount: v.amount ?? null, requested_by: user.id, status: "pending_admin" });
+      if (v.amount != null && (!Number.isFinite(v.amount) || v.amount < 0.01)) return NextResponse.json({ error: "Le montant doit être supérieur à zéro." }, { status: 400 });
+      if (v.amount != null && !isCurrency(v.currency)) return NextResponse.json({ error: "Sélectionnez USD ou CDF." }, { status: 400 });
+      result = await db.from("school_requests").insert({ subject: v.subject, details: v.details, category: v.category, amount: v.amount ?? null, currency: v.amount == null ? null : v.currency, requested_by: user.id, status: "pending_admin" });
     }
+    if (action === "addTransaction" && (!isCurrency(v.currency) || !Number.isFinite(v.amount) || v.amount < 0.01)) {
+      return NextResponse.json({ error: "Saisissez un montant valide et sélectionnez USD ou CDF." }, { status: 400 });
+    }
+    let studentId: string | null = null;
     if (action === "addTransaction" && v.category === "Paiement élève") {
       const { data: student } = await createAdminClient().from("students").select("id,full_name").eq("id", v.studentId).single();
       if (!student || v.kind !== "income") return NextResponse.json({ error: "Sélectionnez un élève valide et une entrée." }, { status: 400 });
+      studentId = student.id;
       v.label = student.full_name + " [" + student.id + "] — " + v.label;
     }
     if (action === "addTransaction") {
       const kind = v.category === "Paiement élève" ? "income" : v.kind;
-      result = await db.from("financial_transactions").insert({ label: v.label, category: v.category, amount: v.amount, kind, created_by: user.id, status: kind === "income" ? "approved" : "pending" });
+      result = await db.from("financial_transactions").insert({ label: v.label, category: v.category, student_id: studentId, amount: v.amount, currency: v.currency, kind, created_by: user.id, status: kind === "income" ? "approved" : "pending" });
     }
     if (action === "decideRequest" || action === "decideTransaction") {
       if (typeof approved !== "boolean") return NextResponse.json({ error: "Décision invalide." }, { status: 400 });
@@ -59,7 +71,7 @@ export async function POST(request: Request) {
       if (action === "decideTransaction") query = query.eq("kind", "expense");
       result = await query.select("id");
     }
-    if (result?.error) { console.error("Store mutation rejected", { action, code: result.error.code }); return NextResponse.json({ error: result.error.message.includes("solde disponible") ? "Le montant demandé dépasse le solde disponible." : "Opération refusée par la base. Vérifiez les permissions et les migrations." }, { status: 400 }); }
+    if (result?.error) { console.error("Store mutation rejected", { action, code: result.error.code }); return NextResponse.json({ error: result.error.message.includes("solde disponible") ? "Le montant demandé dépasse le solde disponible dans cette devise." : result.error.message.includes("devise à renseigner") ? "Renseignez la devise de cette écriture historique avant de l’approuver." : "Opération refusée par la base. Vérifiez les permissions et les migrations." }, { status: 400 }); }
     if (!result || (Array.isArray(result.data) && !result.data.length)) return NextResponse.json({ error: "Cette opération a déjà été traitée ou n’est plus en attente. Actualisez la page." }, { status: 409 });
     return NextResponse.json({ ok: true });
   } catch { return NextResponse.json({ error: "Opération impossible." }, { status: 400 }); }

@@ -1,4 +1,68 @@
 "use client";
+
 import { useState } from "react";
-import { Plus,School,Users } from "lucide-react";import { useStore } from "@/app/providers";import { Field,Modal,PageIntro,useModal } from "@/components/ui";
-export default function Classes(){const{classes,addClass,role}=useStore();const[q,setQ]=useState("");const[level,setLevel]=useState("");const m=useModal();function submit(e:React.FormEvent<HTMLFormElement>){e.preventDefault();const d=new FormData(e.currentTarget);addClass({name:String(d.get("name")),level:String(d.get("level")),teacher:String(d.get("teacher")),capacity:Number(d.get("capacity"))});m.hide()}return <><PageIntro title="Classes" text="Organisation des classes, titulaires et capacités." action={role!=="finance"&&<button className="btn primary" onClick={m.show}><Plus/>Créer une classe</button>}/><div className="table-tools"><input aria-label="Rechercher une classe" placeholder="Classe ou titulaire..." value={q} onChange={e=>setQ(e.target.value)}/><select aria-label="Niveau" value={level} onChange={e=>setLevel(e.target.value)}><option value="">Tous les niveaux</option>{Array.from(new Set(classes.map(c=>c.level))).map(l=><option key={l}>{l}</option>)}</select></div><section className="class-grid">{classes.filter(c=>(!level||c.level===level)&&(c.name+" "+c.teacher).toLowerCase().includes(q.toLowerCase())).map(c=><article className="app-card class-card" key={c.id}><div className="class-title"><i><School/></i><div><h3>{c.name}</h3><p>{c.level}</p></div></div><div className="class-teacher"><small>Titulaire</small><b>{c.teacher}</b></div><div className="capacity"><div><Users/><span>{c.students} / {c.capacity} élèves</span></div><b>{Math.round(c.students/c.capacity*100)}%</b></div><div className="progress"><i style={{width:`${Math.min(100,c.students/c.capacity*100)}%`}}/></div></article>)}</section>{m.open&&<Modal title="Créer une classe" text="Ajoutez une nouvelle classe à l’organisation scolaire." onClose={m.hide}><form className="app-form" onSubmit={submit}><div className="form-row"><Field label="Nom"><input name="name" placeholder="Ex. 2e B" required/></Field><Field label="Niveau"><input name="level" placeholder="Secondaire" required/></Field></div><Field label="Titulaire"><input name="teacher" required/></Field><Field label="Capacité"><input name="capacity" type="number" min="1" required/></Field><div className="form-actions"><button type="button" className="btn ghost" onClick={m.hide}>Annuler</button><button className="btn primary">Créer</button></div></form></Modal>}</>}
+import { Plus, School, Users } from "lucide-react";
+import { useStore } from "@/app/providers";
+import { Field, Modal, PageIntro, useModal } from "@/components/ui";
+import { classLevels } from "@/lib/types";
+
+export default function Classes() {
+  const { classes, addClass, role } = useStore();
+  const [query, setQuery] = useState("");
+  const [level, setLevel] = useState("");
+  const [saving, setSaving] = useState(false);
+  const modal = useModal();
+  const filterLevels = new Set([...classLevels, ...classes.map(schoolClass => schoolClass.level).filter(Boolean)]);
+  const visibleClasses = classes.filter(schoolClass =>
+    (!level || schoolClass.level === level) &&
+    (schoolClass.name + " " + schoolClass.teacher).toLowerCase().includes(query.toLowerCase())
+  );
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+    const form = new FormData(event.currentTarget);
+    setSaving(true);
+    const saved = await addClass({
+      name: String(form.get("name")),
+      level: String(form.get("level")),
+      teacher: String(form.get("teacher"))
+    });
+    setSaving(false);
+    if (saved) modal.hide();
+  }
+
+  return <>
+    <PageIntro title="Classes" text="Organisation des classes, titulaires et effectifs." action={role !== "finance" && <button className="btn primary" onClick={modal.show}><Plus/>Créer une classe</button>}/>
+    <div className="table-tools">
+      <input aria-label="Rechercher une classe" placeholder="Classe ou titulaire..." value={query} onChange={event => setQuery(event.target.value)}/>
+      <select aria-label="Degré" value={level} onChange={event => setLevel(event.target.value)}>
+        <option value="">Tous les degrés</option>
+        {[...filterLevels].map(option => <option key={option}>{option}</option>)}
+      </select>
+    </div>
+    <section className="class-grid">
+      {visibleClasses.map(schoolClass => <article className="app-card class-card" key={schoolClass.id}>
+        <div className="class-title"><i><School/></i><div><h3>{schoolClass.name}</h3><p>{schoolClass.level}</p></div></div>
+        <div className="class-teacher"><small>Titulaire</small><b>{schoolClass.teacher}</b></div>
+        <div className="capacity"><div><Users/><span>Nombre d’élèves</span></div><b>{schoolClass.students}</b></div>
+      </article>)}
+    </section>
+    {modal.open && <Modal title="Créer une classe" text="Ajoutez une nouvelle classe à l’organisation scolaire." onClose={modal.hide}>
+      <form className="app-form" onSubmit={submit}>
+        <div className="form-row">
+          <Field label="Nom"><input name="name" placeholder="Ex. 2e B" required/></Field>
+          <Field label="Degré"><select name="level" defaultValue="" required>
+            <option value="" disabled>Choisir un degré</option>
+            {classLevels.map(option => <option key={option}>{option}</option>)}
+          </select></Field>
+        </div>
+        <Field label="Titulaire"><input name="teacher" required/></Field>
+        <div className="form-actions">
+          <button type="button" className="btn ghost" onClick={modal.hide}>Annuler</button>
+          <button className="btn primary" disabled={saving}>Créer</button>
+        </div>
+      </form>
+    </Modal>}
+  </>;
+}

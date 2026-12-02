@@ -45,7 +45,7 @@ node scripts/send-password-reset.mjs monsieurgenie.app@gmail.com
 ```
 
 1. Copiez `.env.example` vers `.env.local` et renseignez les variables Supabase.
-2. Exécutez le contenu de `supabase/migrations/001_glory_house.sql` dans le SQL Editor de votre projet Supabase (ou utilisez la CLI Supabase).
+2. Appliquez les migrations de `supabase/migrations/` dans l’ordre numérique via la CLI Supabase ou le SQL Editor.
 3. Lancez `npm run dev`.
 
 Pour attribuer le premier admin principal après la création de son compte dans Supabase Auth :
@@ -75,3 +75,17 @@ npm run check:deploy
 ```
 
 Le contrôle échoue volontairement si une variable manque ou si `CRON_SECRET` est trop court. Ne publiez jamais `SUPABASE_SERVICE_ROLE_KEY` dans une variable préfixée par `NEXT_PUBLIC_`.
+
+## Devises et historique
+
+Appliquez la migration `008_financial_currencies.sql` avant de déployer le portail.
+Les nouvelles opérations et les demandes chiffrées enregistrent la devise choisie
+(USD ou CDF). Les soldes sont calculés séparément, sans conversion.
+
+Les montants historiques conservent leur valeur et leur devise reste vide.
+Ils sont exclus des soldes par devise jusqu’à leur qualification. Pour les
+qualifier, vérifiez la devise de chaque écriture sur les justificatifs, puis
+renseignez la colonne `currency` dans Supabase. Pour une demande déjà
+approuvée, renseignez aussi la même devise sur la dépense liée via
+`source_request_id`. Les demandes et les dépenses historiques chiffrées en
+attente nécessitent une devise avant approbation.

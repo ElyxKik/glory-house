@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Modal } from "@/components/ui";
 import type { Role, SchoolClass, SchoolRequest, StaffUser, Student, Transaction } from "@/lib/types";
-type Store = { role: Role; name: string; setRole: (r: Role) => void; students: Student[]; classes: SchoolClass[]; requests: SchoolRequest[]; transactions: Transaction[]; users: StaffUser[]; addStudent: (v: Omit<Student,"id"|"status">) => void; addClass: (v: Omit<SchoolClass,"id"|"students">) => void; addRequest: (v: Pick<SchoolRequest,"subject"|"details"|"category"|"amount">) => void; decideRequest:(id:string,a:boolean)=>Promise<boolean>; addTransaction:(v:Omit<Transaction,"id"|"status"|"date">)=>void; decideTransaction:(id:string,a:boolean)=>Promise<boolean>; addUser:(v:Pick<StaffUser,"name"|"email"|"role">)=>void; toggleUser:(id:string)=>void };
+type Store = { role: Role; name: string; setRole: (r: Role) => void; students: Student[]; classes: SchoolClass[]; requests: SchoolRequest[]; transactions: Transaction[]; users: StaffUser[]; addStudent: (v: Omit<Student,"id"|"status">) => void; addClass: (v: Pick<SchoolClass,"name"|"level"|"teacher">) => Promise<boolean>; addRequest: (v: Pick<SchoolRequest,"subject"|"details"|"category"|"amount"|"currency">) => Promise<boolean>; decideRequest:(id:string,a:boolean)=>Promise<boolean>; addTransaction:(v:Omit<Transaction,"id"|"status"|"date">)=>Promise<boolean>; decideTransaction:(id:string,a:boolean)=>Promise<boolean>; addUser:(v:Pick<StaffUser,"name"|"email"|"role">)=>void; toggleUser:(id:string)=>void };
 const C = createContext<Store|null>(null);
 export function Providers({ children }: { children: React.ReactNode }) {
   const path = usePathname();
@@ -31,7 +31,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
           transactions: action === "decideTransaction" ? current.transactions.map(item => item.id === (payload as { id: string }).id ? { ...item, status: (payload as { approved: boolean }).approved ? "approved" : "rejected" } : item) : current.transactions
         }));
       }
-      await load();
+      await load().catch(() => setError("Enregistrement effectué. Actualisez la page pour voir les dernières données."));
       return true;
     } catch(e) {
       const message = e instanceof Error ? e.message : "Opération impossible.";
@@ -42,8 +42,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
       return false;
     }
   }
-  const value: Store = { ...data, setRole: () => {}, addStudent: value => { void mutate("addStudent", { value }); }, addClass: value => { void mutate("addClass", { value }); }, addRequest: value => { void mutate("addRequest", { value }); }, decideRequest: (id,approved) => mutate("decideRequest", { id,approved }), addTransaction: value => { void mutate("addTransaction", { value }); }, decideTransaction: (id,approved) => mutate("decideTransaction", { id,approved }), addUser: () => setError("Utilisez la page Utilisateurs."), toggleUser: () => setError("Modification du statut indisponible.") };
+  const value: Store = { ...data, setRole: () => {}, addStudent: value => { void mutate("addStudent", { value }); }, addClass: value => mutate("addClass", { value }), addRequest: value => mutate("addRequest", { value }), decideRequest: (id,approved) => mutate("decideRequest", { id,approved }), addTransaction: value => mutate("addTransaction", { value }), decideTransaction: (id,approved) => mutate("decideTransaction", { id,approved }), addUser: () => setError("Utilisez la page Utilisateurs."), toggleUser: () => setError("Modification du statut indisponible.") };
   const denied = loaded && ((path.startsWith("/direction") && data.role === "finance") || (path.startsWith("/finance") && data.role === "direction") || (["/utilisateurs", "/validations"].includes(path) && data.role !== "principal_admin"));
-  return <C.Provider value={value}>{error && <p role="alert">{error}</p>}{publicPage ? children : denied ? <p>Accès refusé pour votre rôle.</p> : loaded ? children : <p>Chargement des données…</p>}{balanceModalOpen && <Modal title="Solde insuffisant" text="Le montant demandé dépasse le solde disponible. Réduisez le montant ou attendez de nouvelles entrées approuvées." onClose={() => setBalanceModalOpen(false)}><div className="form-actions"><button className="btn primary" onClick={() => setBalanceModalOpen(false)}>Compris</button></div></Modal>}</C.Provider>;
+  return <C.Provider value={value}>{error && <p role="alert">{error}</p>}{publicPage ? children : denied ? <p>Accès refusé pour votre rôle.</p> : loaded ? children : <p>Chargement des données…</p>}{balanceModalOpen && <Modal title="Solde insuffisant" text="Le montant demandé dépasse le solde disponible dans cette devise. Réduisez le montant ou attendez de nouvelles entrées approuvées." onClose={() => setBalanceModalOpen(false)}><div className="form-actions"><button className="btn primary" onClick={() => setBalanceModalOpen(false)}>Compris</button></div></Modal>}</C.Provider>;
 }
 export function useStore() { const value = useContext(C); if (!value) throw new Error("Store unavailable"); return value; }
