@@ -10,7 +10,7 @@ export type RequestStatus = "pending_admin" | "approved" | "rejected";
 export const studentStatuses = ["Actif", "Inactif", "Partant", "Abandon"] as const;
 export type StudentStatus = typeof studentStatuses[number];
 
-export type Student = { id: string; name: string; gender: "F" | "M"; className: string; guardian: string; phone: string; status: StudentStatus };
+export type Student = { id: string; registrationNumber?: string | null; name: string; gender: "F" | "M"; className: string; guardian: string; guardianEmail?: string; phone: string; status: StudentStatus };
 export const classLevels = ["Crèche", "Maternelle", "Primaire", "Humanité"] as const;
 
 export type SchoolClass = { id: string; name: string; level: string; teacher: string; students: number; capacity: number | null };

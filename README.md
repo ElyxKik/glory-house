@@ -30,20 +30,6 @@ Les règles RLS de Supabase appliquent ces permissions côté base de données, 
 
 ## Démarrage local
 
-### Invitations et récupération du mot de passe
-
-Dans Supabase Authentication → URL Configuration, utilisez `https://admin.glory-house.online`
-comme Site URL et autorisez `https://admin.glory-house.online/nouveau-mot-de-passe`
-dans Redirect URLs. Les invitations doivent utiliser cette dernière URL comme `redirectTo`.
-La page traite les jetons de session et les codes PKCE et permet de définir un mot de passe.
-Un lien expiré ou déjà utilisé doit être remplacé par un nouvel envoi.
-
-Après déploiement, envoyez un lien avec :
-
-```bash
-node scripts/send-password-reset.mjs monsieurgenie.app@gmail.com
-```
-
 1. Copiez `.env.example` vers `.env.local` et renseignez les variables Supabase.
 2. Appliquez les migrations de `supabase/migrations/` dans l’ordre numérique via la CLI Supabase ou le SQL Editor.
 3. Lancez `npm run dev`.
@@ -54,6 +40,40 @@ Pour attribuer le premier admin principal après la création de son compte dans
 insert into public.profiles (id, full_name, role)
 values ('ID_UTILISATEUR_AUTH', 'Anne-Marie', 'principal_admin');
 ```
+
+## E-mails transactionnels
+
+L’expéditeur est `Glory House <notifications@email.glory-house.online>`.
+Les confirmations d’inscription et les invitations sont envoyées via l’API
+Resend. Les codes de connexion et de récupération sont émis par Supabase Auth
+et envoyés via Resend SMTP.
+
+1. Dans Resend, ajoutez `email.glory-house.online`, publiez les enregistrements
+   DNS fournis et attendez le statut Verified. Désactivez le suivi des clics
+   pour préserver les liens d’invitation. [Domaines Resend](https://resend.com/docs/dashboard/domains/introduction)
+2. Dans Vercel, ajoutez `RESEND_API_KEY` et un secret `AUTH_OTP_SECRET` d’au
+   moins 32 caractères généré aléatoirement, par exemple avec `openssl rand -hex 32`.
+   Renseignez `GLORY_HOUSE_PORTAL_URL` si l’URL du portail diffère de
+   `https://admin.glory-house.online`.
+3. Dans Supabase Authentication, activez le SMTP personnalisé avec le serveur
+   `smtp.resend.com`, le port `587`, l’utilisateur `resend`, la clé Resend
+   comme mot de passe, le nom Glory House et l’adresse d’expédition ci-dessus.
+   [SMTP Resend](https://resend.com/docs/send-with-smtp) · [SMTP Supabase](https://supabase.com/docs/guides/auth/auth-smtp)
+4. Dans Supabase Authentication → Email Templates, copiez
+   [magic-link.html](supabase/templates/magic-link.html) dans **Magic Link**
+   (objet « Votre code de connexion Glory House ») et
+   [recovery.html](supabase/templates/recovery.html) dans **Reset Password**
+   (objet « Votre code de réinitialisation Glory House »). Réglez la longueur
+   de l’OTP e-mail à 6 chiffres et son expiration à 600 secondes.
+   [Modèles Supabase](https://supabase.com/docs/guides/auth/auth-email-templates)
+5. Définissez l’URL du portail comme **Site URL** dans Supabase et autorisez
+   `/nouveau-mot-de-passe` sur cette origine dans **Redirect URLs**.
+   Appliquez les migrations jusqu’à `012_student_parent_email.sql` avant le déploiement.
+
+Les invitations s’envoient depuis **Utilisateurs & accès**. Pour la récupération,
+utilisez **Mot de passe oublié ?** dans le portail ou le script
+`node scripts/send-password-reset.mjs adresse@example.com`. Les anciens liens
+de récupération doivent être remplacés par un nouveau code.
 
 ## Déploiement Vercel et maintien Supabase
 
@@ -68,13 +88,13 @@ Dans les variables d'environnement Vercel, ajoutez celles de `.env.example`, not
 
 ## Contrôle avant publication
 
-Dans Vercel, configurez les quatre variables obligatoires listées dans `.env.example`, puis exécutez :
+Dans Vercel, configurez les variables obligatoires listées dans `.env.example`, puis exécutez :
 
 ```bash
 npm run check:deploy
 ```
 
-Le contrôle échoue volontairement si une variable manque ou si `CRON_SECRET` est trop court. Ne publiez jamais `SUPABASE_SERVICE_ROLE_KEY` dans une variable préfixée par `NEXT_PUBLIC_`.
+Le contrôle échoue volontairement si une variable manque ou si un secret est trop court. Ne publiez jamais `SUPABASE_SERVICE_ROLE_KEY` dans une variable préfixée par `NEXT_PUBLIC_`.
 
 ## Devises et historique
 

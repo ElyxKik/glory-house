@@ -31,15 +31,15 @@ export async function GET(_request: Request, { params }: Context) {
   const finance = role === "finance";
   const canReadPayments = role !== "direction";
   const studentQuery = finance
-    ? createAdminClient().from("students").select("id,full_name,gender,status,enrolled_at,classes(name,level)")
-    : db.from("students").select("id,full_name,gender,status,enrolled_at,guardian_name,guardian_phone,classes(name,level)");
+    ? createAdminClient().from("students").select("id,registration_number,full_name,gender,status,enrolled_at,classes(name,level)")
+    : db.from("students").select("id,registration_number,full_name,gender,status,enrolled_at,guardian_name,guardian_phone,guardian_email,classes(name,level)");
   const { data: rawStudent, error } = await studentQuery.eq("id", id).maybeSingle();
   if (error) return NextResponse.json({ error: "Impossible de charger la fiche." }, { status: 500 });
   if (!rawStudent) return NextResponse.json({ error: "Élève introuvable." }, { status: 404 });
 
   const student = rawStudent as unknown as {
-    id: string; full_name: string; gender: string | null; status: string; enrolled_at: string;
-    guardian_name?: string | null; guardian_phone?: string | null;
+    id: string; registration_number: string | null; full_name: string; gender: string | null; status: string; enrolled_at: string;
+    guardian_email?: string | null; guardian_name?: string | null; guardian_phone?: string | null;
     classes: { name: string; level: string | null } | null;
   };
   const payments = [];
@@ -59,6 +59,7 @@ export async function GET(_request: Request, { params }: Context) {
 
   return NextResponse.json({
     id: student.id,
+    registrationNumber: student.registration_number,
     name: student.full_name,
     gender: student.gender,
     status: student.status,
@@ -66,6 +67,7 @@ export async function GET(_request: Request, { params }: Context) {
     level: student.classes?.level,
     registeredAt: formatDate(student.enrolled_at),
     guardian: student.guardian_name,
+    guardianEmail: student.guardian_email,
     phone: student.guardian_phone,
     payments: canReadPayments ? payments : null
   }, { headers: noStore });

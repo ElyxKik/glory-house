@@ -18,12 +18,14 @@ type Payment = {
 
 type StudentDetails = {
   id: string;
+  registrationNumber: string | null;
   name: string;
   gender: "F" | "M" | null;
   className?: string;
   level?: string;
   registeredAt: string;
   guardian?: string | null;
+  guardianEmail?: string | null;
   phone?: string | null;
   status: StudentStatus;
   payments: Payment[] | null;
@@ -88,7 +90,7 @@ function StudentDetail({ id, finance }: { id: string; finance: boolean }) {
   if (!student) return error ? <><p role="alert">{error}</p><Link href={back}>{backLabel}</Link></> : <p role="status">Chargement de la fiche élève…</p>;
 
   return <>
-    <PageIntro title={student.name} text={`Matricule ${student.id}`} action={<Link className="btn ghost" href={back}>{backLabel}</Link>}/>
+    <PageIntro title={student.name} text={`Matricule ${student.registrationNumber ?? student.id}`} action={<Link className="btn ghost" href={back}>{backLabel}</Link>}/>
     <section className="app-card">
       <div className="card-head"><h2>Informations de l’élève</h2><Status value={student.status}/></div>
       <div className="request-preview">
@@ -99,6 +101,7 @@ function StudentDetail({ id, finance }: { id: string; finance: boolean }) {
           <div><dt>Date d’inscription</dt><dd>{student.registeredAt}</dd></div>
           {!finance && <>
             <div><dt>Parents / tuteur</dt><dd>{student.guardian || "Non renseigné"}</dd></div>
+            <div><dt>E-mail du parent ou tuteur</dt><dd>{student.guardianEmail || "Non renseigné"}</dd></div>
             <div><dt>Téléphone</dt><dd>{student.phone || "Non renseigné"}</dd></div>
           </>}
         </dl>
