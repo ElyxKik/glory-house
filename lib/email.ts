@@ -34,3 +34,21 @@ export async function sendGloryHouseEmail(message: {
   });
   if (!response.ok) throw new Error(`Envoi Resend refusé (${response.status}).`);
 }
+
+export async function sendLoginCodeEmail(to: string, code: string) {
+  const safeCode = escapeHtml(code);
+  const html = `<!doctype html><html lang="fr"><body style="margin:0;background:#f3f5f9;font-family:Arial,sans-serif;color:#172d4d"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#fff;border-radius:12px;overflow:hidden"><tr><td style="background:#123a7a;color:#fff;padding:22px 26px;font-size:21px;font-weight:bold"><span style="display:inline-block;background:#9f252c;color:#fff;border-radius:8px;padding:8px 12px;margin-right:10px">G</span> Glory House</td></tr><tr><td style="padding:26px"><h1 style="font-size:23px;margin:0 0 18px">Code de connexion</h1><p style="line-height:1.6">Saisissez ce code dans le portail Glory House pour terminer votre connexion. Il expire dans dix minutes.</p><p style="background:#eef2f8;border-radius:8px;padding:16px;text-align:center;font-size:30px;font-weight:bold;letter-spacing:7px">${safeCode}</p><p style="line-height:1.6">Si vous n’êtes pas à l’origine de cette demande, ignorez ce message.</p></td></tr><tr><td style="padding:18px 26px;background:#eef2f8;font-size:13px;color:#42546e">Complexe scolaire Glory House · Kinshasa</td></tr></table></td></tr></table></body></html>`;
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from: "Glory House <notifications@email.glory-house.online>",
+      to: [to],
+      subject: "Votre code de connexion Glory House",
+      html,
+      text: `Votre code de connexion Glory House est ${code}. Il expire dans dix minutes.`
+    }),
+    signal: AbortSignal.timeout(10_000)
+  });
+  if (!response.ok) throw new Error(`Envoi Resend refusé (${response.status}).`);
+}
