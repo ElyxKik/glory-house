@@ -48,3 +48,4 @@
   background: #9f252c;
   color: #fff;
 }
+.logout-link{width:100%;border:0;background:transparent;text-align:left;cursor:pointer;font:inherit}.logout-link:disabled{opacity:.65;cursor:wait}
