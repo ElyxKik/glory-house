@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
-import { isEmail, portalUrl } from "@/lib/email";
+import { createHash, randomInt, timingSafeEqual } from "node:crypto";
+import { isEmail, sendPasswordRecoveryCodeEmail } from "@/lib/email";
 import { sameOrigin } from "@/lib/same-origin";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createIsolatedAuthClient } from "@/lib/supabase/isolated";
 
 export async function POST(request: Request) {
@@ -8,11 +10,31 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   try {
     const db = createIsolatedAuthClient();
+    const admin = createAdminClient();
     const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
     if (body?.action === "request") {
       if (!isEmail(email)) return NextResponse.json({ error: "Saisissez une adresse e-mail valide." }, { status: 400 });
-      const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo: portalUrl("/nouveau-mot-de-passe").href });
-      if (error?.status && error.status >= 500) console.error("Password recovery delivery failed", error.status);
+      if (!process.env.RESEND_API_KEY) return NextResponse.json({ error: "Envoi des codes indisponible." }, { status: 503 });
+      const { data: account, error: accountError } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+      if (accountError) return NextResponse.json({ error: "Service indisponible. Réessayez." }, { status: 503 });
+      const user = account.users.find(candidate => candidate.email?.toLowerCase() === email);
+      if (user) {
+        const code = randomInt(0, 1_000_000).toString().padStart(6, "0");
+        const secret = process.env.AUTH_OTP_SECRET;
+        if (!secret || secret.length < 32) return NextResponse.json({ error: "Service indisponible. Réessayez." }, { status: 503 });
+        const code_hash = createHash("sha256").update(`${secret}:${email}:${code}`).digest("hex");
+        const { error } = await admin.from("password_recovery_otp_challenges").upsert({
+          email, user_id: user.id, code_hash,
+          expires_at: new Date(Date.now() + 10 * 60_000).toISOString(), attempts: 0
+        });
+        if (error) return NextResponse.json({ error: "Service indisponible. Réessayez." }, { status: 503 });
+        try {
+          await sendPasswordRecoveryCodeEmail(email, code);
+        } catch {
+          await admin.from("password_recovery_otp_challenges").delete().eq("email", email);
+          return NextResponse.json({ error: "Impossible d’envoyer le code. Patientez avant de réessayer." }, { status: 503 });
+        }
+      }
       return NextResponse.json({ ok: true });
     }
 
@@ -25,10 +47,32 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Lien ou code incomplet." }, { status: 400 });
     }
 
-    const { error: verificationError } = invite
-      ? await db.auth.verifyOtp({ token_hash: body.tokenHash, type: "invite" })
-      : await db.auth.verifyOtp({ email, token: body.otp, type: "recovery" });
-    if (verificationError) return NextResponse.json({ error: "Lien ou code invalide ou expiré." }, { status: verificationError.status === 429 ? 429 : 400 });
+    if (invite) {
+      const { error: verificationError } = await db.auth.verifyOtp({ token_hash: body.tokenHash, type: "invite" });
+      if (verificationError) return NextResponse.json({ error: "Lien ou code invalide ou expiré." }, { status: verificationError.status === 429 ? 429 : 400 });
+    } else {
+      const { data: challenge, error } = await admin.from("password_recovery_otp_challenges")
+        .select("user_id,code_hash,expires_at,attempts").eq("email", email).maybeSingle();
+      if (error) return NextResponse.json({ error: "Vérification indisponible." }, { status: 503 });
+      if (!challenge || new Date(challenge.expires_at).getTime() <= Date.now() || challenge.attempts >= 5) {
+        await admin.from("password_recovery_otp_challenges").delete().eq("email", email);
+        return NextResponse.json({ error: "Code invalide ou expiré. Demandez un nouveau code." }, { status: 400 });
+      }
+      const secret = process.env.AUTH_OTP_SECRET;
+      if (!secret || secret.length < 32) return NextResponse.json({ error: "Service indisponible. Réessayez." }, { status: 503 });
+      const expected = Buffer.from(challenge.code_hash, "hex");
+      const supplied = Buffer.from(createHash("sha256").update(`${secret}:${email}:${body.otp}`).digest("hex"), "hex");
+      if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) {
+        const attempts = challenge.attempts + 1;
+        if (attempts >= 5) await admin.from("password_recovery_otp_challenges").delete().eq("email", email);
+        else await admin.from("password_recovery_otp_challenges").update({ attempts }).eq("email", email);
+        return NextResponse.json({ error: attempts >= 5 ? "Trop de tentatives. Demandez un nouveau code." : "Code incorrect." }, { status: 400 });
+      }
+      const { error: updateError } = await admin.auth.admin.updateUserById(challenge.user_id, { password: body.password });
+      if (updateError) return NextResponse.json({ error: "Mot de passe refusé. Choisissez un mot de passe suffisamment fort." }, { status: 400 });
+      await admin.from("password_recovery_otp_challenges").delete().eq("email", email);
+      return NextResponse.json({ ok: true });
+    }
 
     try {
       const { error } = await db.auth.updateUser({ password: body.password });
