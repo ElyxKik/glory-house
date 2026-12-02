@@ -18,14 +18,16 @@ export async function sendGloryHouseEmail(message: {
   title: string;
   paragraphs: string[];
   action?: { label: string; url: URL };
+  secondaryAction?: { label: string; url: URL };
   idempotencyKey: string;
 }) {
   const key = process.env.RESEND_API_KEY;
   if (!key) throw new Error("Configuration Resend manquante.");
   const paragraphs = message.paragraphs.map(line => `<p style="margin:0 0 16px;line-height:1.6">${escapeHtml(line)}</p>`).join("");
   const action = message.action && `<p style="margin:24px 0 8px"><a style="display:inline-block;background:#9f252c;color:#fff;padding:12px 18px;border-radius:6px;text-decoration:none;font-weight:bold" href="${escapeHtml(message.action.url.href)}">${escapeHtml(message.action.label)}</a></p>`;
-  const html = `<!doctype html><html lang="fr"><body style="margin:0;background:#f3f5f9;font-family:Arial,sans-serif;color:#172d4d"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#fff;border-radius:12px;overflow:hidden"><tr><td style="background:#123a7a;color:#fff;padding:22px 26px;font-size:21px;font-weight:bold"><span style="display:inline-block;background:#9f252c;color:#fff;border-radius:8px;padding:8px 12px;margin-right:10px">G</span> Glory House</td></tr><tr><td style="padding:26px"><h1 style="font-size:23px;margin:0 0 18px">${escapeHtml(message.title)}</h1>${paragraphs}${action || ""}</td></tr><tr><td style="padding:18px 26px;background:#eef2f8;font-size:13px;color:#42546e">Complexe scolaire Glory House · Kinshasa</td></tr></table></td></tr></table></body></html>`;
-  const text = [message.title, ...message.paragraphs, message.action?.url.href].filter(Boolean).join("\n\n");
+  const secondaryAction = message.secondaryAction && `<p style="margin:12px 0 0;line-height:1.6"><a style="color:#123a7a;font-weight:bold" href="${escapeHtml(message.secondaryAction.url.href)}">${escapeHtml(message.secondaryAction.label)}</a></p>`;
+  const html = `<!doctype html><html lang="fr"><body style="margin:0;background:#f3f5f9;font-family:Arial,sans-serif;color:#172d4d"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#fff;border-radius:12px;overflow:hidden"><tr><td style="background:#123a7a;color:#fff;padding:22px 26px;font-size:21px;font-weight:bold"><span style="display:inline-block;background:#9f252c;color:#fff;border-radius:8px;padding:8px 12px;margin-right:10px">G</span> Glory House</td></tr><tr><td style="padding:26px"><h1 style="font-size:23px;margin:0 0 18px">${escapeHtml(message.title)}</h1>${paragraphs}${action || ""}${secondaryAction || ""}</td></tr><tr><td style="padding:18px 26px;background:#eef2f8;font-size:13px;color:#42546e">Complexe scolaire Glory House · Kinshasa</td></tr></table></td></tr></table></body></html>`;
+  const text = [message.title, ...message.paragraphs, message.action?.url.href, message.secondaryAction && `${message.secondaryAction.label}: ${message.secondaryAction.url.href}`].filter(Boolean).join("\n\n");
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": message.idempotencyKey },

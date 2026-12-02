@@ -61,6 +61,7 @@ export async function POST(request: Request) {
         title: "Activez votre compte",
         paragraphs: [`Bonjour ${name.trim()},`, "L’administration de Glory House vous invite à accéder au portail. Utilisez ce lien pour définir votre mot de passe."],
         action: { label: "Définir mon mot de passe", url: activationUrl },
+        secondaryAction: { label: "Ouvrir le tableau de bord", url: portalUrl("/dashboard") },
         idempotencyKey: `staff-invitation/${data.user.id}`
       });
     } catch {
