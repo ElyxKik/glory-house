@@ -34,3 +34,17 @@
 .attendance-register > p[role] {
   margin: 0 1rem 1rem;
 }
+
+.user-card-actions {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.btn.user-delete {
+  color: #9f252c;
+}
+
+.btn.user-delete-confirm {
+  background: #9f252c;
+  color: #fff;
+}
