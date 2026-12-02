@@ -47,7 +47,7 @@ export default function Login() {
         <h2>{verifying ? "Vérifiez votre connexion" : "Connectez-vous"}</h2>
         {verifying ? <>
           <small role="status">Un code a été envoyé à {email}.</small>
-          <label>Code de connexion<div><Lock/><input name="otp" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} autoFocus required/></div></label>
+          <label>Code de connexion<div><Lock/><input name="otp" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} autoFocus required onChange={event => { event.currentTarget.value = event.currentTarget.value.replace(/\D/g, "").slice(0, 6); }}/></div></label>
         </> : <>
           <small>Utilisez votre adresse e-mail professionnelle.</small>
           <label>Adresse e-mail<div><Mail/><input name="email" type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} maxLength={254} required/></div></label>
