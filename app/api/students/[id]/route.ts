@@ -31,8 +31,8 @@ export async function GET(_request: Request, { params }: Context) {
   const finance = role === "finance";
   const canReadPayments = role !== "direction";
   const studentQuery = finance
-    ? createAdminClient().from("students").select("id,registration_number,full_name,gender,status,enrolled_at,classes(name,level)")
-    : db.from("students").select("id,registration_number,full_name,gender,status,enrolled_at,guardian_name,guardian_phone,guardian_email,classes(name,level)");
+    ? createAdminClient().from("students").select("id,registration_number,full_name,gender,status,enrolled_at,classes!students_class_id_fkey(name,level)")
+    : db.from("students").select("id,registration_number,full_name,gender,status,enrolled_at,guardian_name,guardian_phone,guardian_email,classes!students_class_id_fkey(name,level)");
   const { data: rawStudent, error } = await studentQuery.eq("id", id).maybeSingle();
   if (error) return NextResponse.json({ error: "Impossible de charger la fiche." }, { status: 500 });
   if (!rawStudent) return NextResponse.json({ error: "Élève introuvable." }, { status: 404 });
