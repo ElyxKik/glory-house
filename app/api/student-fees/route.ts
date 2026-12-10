@@ -21,11 +21,12 @@ export async function GET(request: Request) {
   if (!isId(studentId)) return NextResponse.json({ error: "Élève invalide." }, { status: 400 });
 
   const admin = createAdminClient();
-  const [{ data: student }, { data: schedule, error: scheduleError }, { data: allocations, error: allocationError }] = await Promise.all([
+  const [{ data: studentData }, { data: schedule, error: scheduleError }, { data: allocations, error: allocationError }] = await Promise.all([
     admin.from("students").select("id,classes!students_class_id_fkey(name,level)").eq("id", studentId).maybeSingle(),
     admin.from("student_fee_schedules").select("*").eq("student_id", studentId).maybeSingle(),
     admin.from("student_fee_payment_allocations").select("installment_no,amount").eq("student_id", studentId)
   ]);
+  const student = Array.isArray(studentData) ? studentData[0] : studentData;
   if (!student) return NextResponse.json({ error: "Élève introuvable." }, { status: 404 });
   if (scheduleError || allocationError) return NextResponse.json({ error: "Chargement de l’échéancier impossible." }, { status: 500 });
   if (!schedule) return NextResponse.json({ error: "Aucun échéancier n’est configuré pour le degré de cette classe." }, { status: 409 });
