@@ -2,7 +2,8 @@
 
 import type { Currency } from "@/lib/types";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Eye, Plus } from "lucide-react";
+import Link from "next/link";
+import { Eye, ListChecks, Plus } from "lucide-react";
 import { useStore } from "@/app/providers";
 import type { Transaction } from "@/lib/types";
 import { ApprovalActions } from "./approval-actions";
@@ -24,11 +25,7 @@ export function TransactionsPage({ mode = "all" }: { mode?: "all" | "payments" |
   const savingRef = useRef(false);
   const [selectedStudent, setSelectedStudent] = useState<PaymentStudent | null>(null);
   const [schedule, setSchedule] = useState<FeeSchedule | null>(null);
-  const [scheduleAmounts, setScheduleAmounts] = useState<number[]>([]);
-  const [scheduleDirty, setScheduleDirty] = useState(false);
   const [scheduleLoading, setScheduleLoading] = useState(false);
-  const [scheduleSaving, setScheduleSaving] = useState(false);
-  const scheduleSavingRef = useRef(false);
   const [scheduleError, setScheduleError] = useState("");
   const [paymentAmount, setPaymentAmount] = useState("");
   const [detailPayment, setDetailPayment] = useState<Transaction | null>(null);
@@ -46,8 +43,6 @@ export function TransactionsPage({ mode = "all" }: { mode?: "all" | "payments" |
   useEffect(() => {
     if (mode !== "payments" || !selectedStudent) {
       setSchedule(null);
-      setScheduleAmounts([]);
-      setScheduleDirty(false);
       setPaymentAmount("");
       return;
     }
@@ -63,8 +58,6 @@ export function TransactionsPage({ mode = "all" }: { mode?: "all" | "payments" |
       })
       .then(data => {
         setSchedule(data);
-        setScheduleAmounts(data.installments.map(item => item.amount));
-        setScheduleDirty(false);
         const next = data.installments.find(item => item.remaining > 0);
         setPaymentAmount(next ? String(next.remaining) : "");
       })
@@ -94,23 +87,21 @@ export function TransactionsPage({ mode = "all" }: { mode?: "all" | "payments" |
     return () => controller.abort();
   }, [detailPayment]);
 
-  const totalDue = scheduleAmounts.length === 3 ? scheduleAmounts.reduce((total, amount) => total + amount, 0) : schedule?.installments.reduce((total, installment) => total + installment.amount, 0) ?? 0;
+  const totalDue = schedule?.installments.reduce((total, installment) => total + installment.amount, 0) ?? 0;
   const totalPaid = schedule?.installments.reduce((total, installment) => total + installment.paid, 0) ?? 0;
   const totalRemaining = Math.max(totalDue - totalPaid, 0);
   const preview = useMemo(() => {
     let remaining = Number(paymentAmount) || 0;
-    return (schedule?.installments ?? []).map((installment, index) => {
-      const installmentRemaining = Math.max((scheduleAmounts[index] ?? installment.amount) - installment.paid, 0);
-      const amount = Math.min(remaining, installmentRemaining);
+    return (schedule?.installments ?? []).map(installment => {
+      const amount = Math.min(remaining, installment.remaining);
       remaining -= amount;
       return { number: installment.number, amount };
     }).filter(item => item.amount > 0);
-  }, [schedule, scheduleAmounts, paymentAmount]);
+  }, [schedule, paymentAmount]);
 
   function openModal() {
     setSelectedStudent(null);
     setSchedule(null);
-      setScheduleDirty(false);
     setScheduleError("");
     setStudentError(false);
     setPaymentAmount("");
@@ -118,38 +109,10 @@ export function TransactionsPage({ mode = "all" }: { mode?: "all" | "payments" |
   }
 
   function closeModal() {
-    if (saving || scheduleSaving) return;
+    if (saving) return;
     modal.hide();
     setSelectedStudent(null);
     setSchedule(null);
-  }
-
-  async function saveSchedule() {
-    if (!selectedStudent || scheduleAmounts.length !== 3 || scheduleSavingRef.current) return;
-    scheduleSavingRef.current = true;
-    setScheduleSaving(true);
-    setScheduleError("");
-    try {
-      const response = await fetch("/api/student-fees", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ studentId: selectedStudent.id, amounts: scheduleAmounts })
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "Modification de l’échéancier impossible.");
-      const refreshed = await fetch(`/api/student-fees?studentId=${encodeURIComponent(selectedStudent.id)}`, { cache: "no-store" });
-      const current = await refreshed.json();
-      if (!refreshed.ok) throw new Error(current.error ?? "Rechargement de l’échéancier impossible.");
-      setSchedule(current as FeeSchedule);
-      setScheduleAmounts((current as FeeSchedule).installments.map(item => item.amount));
-      setScheduleDirty(false);
-      setScheduleError("Montants des tranches enregistrés.");
-    } catch (error) {
-      setScheduleError(error instanceof Error ? error.message : "Modification de l’échéancier impossible.");
-    } finally {
-      scheduleSavingRef.current = false;
-      setScheduleSaving(false);
-    }
   }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -157,10 +120,6 @@ export function TransactionsPage({ mode = "all" }: { mode?: "all" | "payments" |
     const data = new FormData(event.currentTarget);
     if (mode === "payments" && (!selectedStudent || !data.get("studentId"))) {
       setStudentError(true);
-      return;
-    }
-    if (mode === "payments" && scheduleDirty) {
-      setScheduleError("Enregistrez les montants des tranches avant de saisir le paiement.");
       return;
     }
     if (mode === "payments" && (!schedule || Number(paymentAmount) > totalRemaining || Number(paymentAmount) <= 0)) {
@@ -192,7 +151,7 @@ export function TransactionsPage({ mode = "all" }: { mode?: "all" | "payments" |
   }
 
   return <>
-    <PageIntro title={title} text="Les entrées sont enregistrées directement. Seules les sorties nécessitent une validation de l’Admin principale." action={role === "finance" && <button className="btn primary" onClick={openModal}><Plus/>Nouvelle opération</button>}/>
+    <PageIntro title={title} text="Les entrées sont enregistrées directement. Seules les sorties nécessitent une validation de l’Admin principale." action={mode === "payments" && role === "finance" ? <div className="form-actions"><Link className="btn ghost" href="/finance/tranches"><ListChecks/>Tranches</Link><button className="btn primary" onClick={openModal}><Plus/>Nouveau paiement</button></div> : role === "finance" && <button className="btn primary" onClick={openModal}><Plus/>Nouvelle opération</button>}/>
     <section className="app-card table-card">
       <div className="table-tools">
         <SearchBox value={query} onChange={setQuery} placeholder="Rechercher une opération..."/>
@@ -223,13 +182,12 @@ export function TransactionsPage({ mode = "all" }: { mode?: "all" | "payments" |
           {schedule && <>
             <p><b>{schedule.className} · {schedule.level}</b> — frais totaux : {money(totalDue, "USD")} ; payé : {money(totalPaid, "USD")} ; reste : {money(totalRemaining, "USD")}.</p>
             <div className="responsive-table"><table><thead><tr><th>TRANCHE</th><th>MONTANT</th><th>PAYÉ</th><th>RESTE</th></tr></thead><tbody>
-              {schedule.installments.map((installment, index) => <tr key={installment.number}>
+              {schedule.installments.map(installment => <tr key={installment.number}>
                 <td>{installment.number}{installment.number === 1 ? "re" : "e"}</td>
-                <td>{role === "finance" ? <input aria-label={`Montant tranche ${installment.number}`} type="number" min="0" step="0.01" value={scheduleAmounts[index] ?? ""} onChange={event => { setScheduleAmounts(current => current.map((amount, item) => item === index ? Number(event.target.value) : amount)); setScheduleDirty(true); setScheduleError(""); }}/> : money(installment.amount, "USD")}</td>
-                <td>{money(installment.paid, "USD")}</td><td>{money(Math.max((scheduleAmounts[index] ?? installment.amount) - installment.paid, 0), "USD")}</td>
+                <td>{money(installment.amount, "USD")}</td>
+                <td>{money(installment.paid, "USD")}</td><td>{money(installment.remaining, "USD")}</td>
               </tr>)}
             </tbody></table></div>
-            {role === "finance" && <button type="button" className="btn ghost" aria-busy={scheduleSaving} onClick={saveSchedule} disabled={scheduleSaving}>{scheduleSaving ? "Enregistrement…" : "Enregistrer les montants des tranches"}</button>}
             <Field label="Montant payé (USD)"><input name="amount" type="number" min="0.01" max={totalRemaining} step="0.01" value={paymentAmount} onChange={event => setPaymentAmount(event.target.value)} required/></Field>
             {preview.length > 0 && <p>Répartition automatique : {preview.map(item => `tranche ${item.number} ${money(item.amount, "USD")}`).join(" puis ")}.</p>}
             <input type="hidden" name="studentId" value={selectedStudent?.id ?? ""}/>
@@ -243,7 +201,7 @@ export function TransactionsPage({ mode = "all" }: { mode?: "all" | "payments" |
           <Field label="Devise"><select name="currency" defaultValue="USD"><option value="USD">Dollar américain (USD)</option><option value="CDF">Franc congolais (CDF)</option></select></Field>
           <Field label="Catégorie"><select name="category" defaultValue="Matériel"><option>Matériel</option><option>Cantine</option><option>Entretien</option><option>Salaire</option><option>Autre</option></select></Field>
         </>}
-        <div className="form-actions"><button type="button" className="btn ghost" onClick={closeModal}>Annuler</button><button className="btn primary" aria-busy={saving} disabled={saving || (mode === "payments" && (!schedule || scheduleLoading || scheduleDirty || totalRemaining <= 0))}>{saving ? "Enregistrement…" : "Soumettre"}</button></div>
+        <div className="form-actions"><button type="button" className="btn ghost" onClick={closeModal}>Annuler</button><button className="btn primary" aria-busy={saving} disabled={saving || (mode === "payments" && (!schedule || scheduleLoading || totalRemaining <= 0))}>{saving ? "Enregistrement…" : "Soumettre"}</button></div>
       </form>
     </Modal>}
     {detailPayment && <Modal title="Détail du paiement" text="Répartition de ce versement et situation actuelle des frais scolaires." onClose={() => { setDetailPayment(null); setDetailSchedule(null); }}>

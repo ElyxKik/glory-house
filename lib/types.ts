@@ -12,7 +12,9 @@ export type StudentStatus = typeof studentStatuses[number];
 
 export type Student = { id: string; registrationNumber?: string | null; enrolledAt?: string; name: string; gender: "F" | "M"; className: string; guardian: string; guardianEmail?: string; phone: string; status: StudentStatus };
 export type StudentForm = { registrationNumber: string; enrolledAt: string; name: string; gender: "F" | "M"; classId: string; guardian: string; guardianEmail: string; phone: string; status: StudentStatus };
-export const classLevels = ["Crèche", "Maternelle", "Primaire", "Humanité"] as const;
+export const classLevels = ["Crèche", "Maternelle", "Primaire", "Secondaire", "Humanité"] as const;
+export const studentFeeLevels = ["Maternelle", "Primaire", "Secondaire", "Humanité"] as const;
+export type StudentFeeLevel = typeof studentFeeLevels[number];
 
 export type SchoolClass = { id: string; name: string; level: string; teacher: string; students: number; capacity: number | null };
 export type SchoolRequest = { id: string; subject: string; details: string; category: string; amount: number | null; currency?: Currency | null; status: RequestStatus; requestedBy: string; createdAt: string };
