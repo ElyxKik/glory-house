@@ -9,8 +9,10 @@ export async function GET(request: Request) {
   if (!["finance", "principal_admin"].includes(profile?.role)) return NextResponse.json({ error: "Accès refusé." }, { status: 403 });
   const query = (new URL(request.url).searchParams.get("q") ?? "").slice(0, 150).replace(/[%_\\]/g, "");
   const students = createAdminClient().from("students").select("id,registration_number,full_name,classes!students_class_id_fkey(name)");
-  const filtered = /^\d{8}$/.test(query)
-    ? students.eq("registration_number", query)
+  const registrationNumber = query.toUpperCase();
+  const isRegistrationNumber = /^[A-F0-9]{8}$/.test(registrationNumber) && /[A-F]/.test(registrationNumber);
+  const filtered = isRegistrationNumber
+    ? students.eq("registration_number", registrationNumber)
     : students.ilike("full_name", `%${query}%`);
   const { data, error } = await filtered.order("full_name").limit(30);
   if (error) return NextResponse.json({ error: "Chargement impossible." }, { status: 500 });

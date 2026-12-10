@@ -1,5 +1,102 @@
 "use client";
+
+import { useMemo, useState } from "react";
+import { Pencil, Plus } from "lucide-react";
+import { useStore } from "@/app/providers";
 import { StudentNameLink } from "@/components/student-name-link";
-import { studentStatuses } from "@/lib/types";
-import { useMemo,useState } from "react";import { Plus,Users } from "lucide-react";import { useStore } from "@/app/providers";import { Field,Modal,PageIntro,SearchBox,Status,useModal } from "@/components/ui";
-export default function Students(){const{students,classes,addStudent,role}=useStore();const[q,setQ]=useState("");const[classe,setClasse]=useState("");const[status,setStatus]=useState("");const [saving,setSaving]=useState(false);const m=useModal();const list=useMemo(()=>students.filter(x=>(!classe||x.className===classe)&&(!status||x.status===status)&&([x.name,x.registrationNumber ?? x.id,x.className,x.guardian].join(" ")).toLowerCase().includes(q.toLowerCase())),[students,q,classe,status]);async function submit(e:React.FormEvent<HTMLFormElement>){e.preventDefault();if(saving)return;const d=new FormData(e.currentTarget);setSaving(true);const saved=await addStudent({name:String(d.get("name")),gender:d.get("gender") as "F"|"M",className:String(d.get("class")),guardian:String(d.get("guardian")),phone:String(d.get("phone")),guardianEmail:String(d.get("guardianEmail"))});setSaving(false);if(saved)m.hide()};return <><PageIntro title="Gestion des élèves" text={`${students.length} élèves enregistrés dans Glory House.`} action={role!=="finance"&&<button className="btn primary" onClick={m.show}><Plus/>Ajouter un élève</button>}/><section className="app-card table-card"><div className="table-tools"><SearchBox value={q} onChange={setQ} placeholder="Nom, matricule, classe ou parent…"/><select aria-label="Classe" value={classe} onChange={e=>setClasse(e.target.value)}><option value="">Toutes les classes</option>{classes.map(c=><option key={c.id}>{c.name}</option>)}</select><select aria-label="Statut" value={status} onChange={e=>setStatus(e.target.value)}><option value="">Tous les statuts</option>{studentStatuses.map(value=><option key={value}>{value}</option>)}</select><span>{list.length} résultat(s)</span></div><div className="responsive-table"><table><thead><tr><th>MATRICULE</th><th>ÉLÈVE</th><th>CLASSE</th><th>PARENTS / TUTEUR</th><th>TÉLÉPHONE</th><th>STATUT</th></tr></thead><tbody>{list.map(s=><tr key={s.id}><td><b>{s.registrationNumber ?? s.id}</b></td><td><span className="avatar">{s.name.split(" ").map(n=>n[0]).slice(0,2)}</span><StudentNameLink id={s.id} name={s.name}/></td><td>{s.className}</td><td>{s.guardian || "—"}</td><td>{s.phone}</td><td><Status value={s.status}/></td></tr>)}</tbody></table></div></section>{m.open&&<Modal title="Ajouter un élève" text="Créez le dossier administratif de l’élève." onClose={m.hide}><form className="app-form" onSubmit={submit}><Field label="Nom complet"><input name="name" required/></Field><div className="form-row"><Field label="Sexe"><select name="gender"><option value="F">Féminin</option><option value="M">Masculin</option></select></Field><Field label="Classe"><select name="class">{classes.map(c=><option key={c.id}>{c.name}</option>)}</select></Field></div><Field label="Nom du parent ou tuteur"><input name="guardian" required/></Field><Field label="Téléphone"><input name="phone" required/></Field><Field label="E-mail du parent ou tuteur"><input name="guardianEmail" type="email" maxLength={254} required/></Field><div className="form-actions"><button type="button" className="btn ghost" onClick={m.hide}>Annuler</button><button className="btn primary" disabled={saving}>Enregistrer</button></div></form></Modal>}</>}
+import { Field, Modal, PageIntro, SearchBox, Status, useModal } from "@/components/ui";
+import { studentStatuses, type Student, type StudentForm } from "@/lib/types";
+
+export default function Students() {
+  const { students, classes, addStudent, updateStudent, role } = useStore();
+  const [query, setQuery] = useState("");
+  const [className, setClassName] = useState("");
+  const [status, setStatus] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState<Student | null>(null);
+  const modal = useModal();
+  const list = useMemo(() => students.filter(student =>
+    (!className || student.className === className) &&
+    (!status || student.status === status) &&
+    [student.name, student.registrationNumber ?? student.id, student.className, student.guardian].join(" ").toLowerCase().includes(query.toLowerCase())
+  ), [students, query, className, status]);
+
+  function openCreate() {
+    setEditing(null);
+    modal.show();
+  }
+
+  function openEdit(student: Student) {
+    setEditing(student);
+    modal.show();
+  }
+
+  function closeModal() {
+    if (saving) return;
+    modal.hide();
+    setEditing(null);
+  }
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+    const data = new FormData(event.currentTarget);
+    const value: StudentForm = {
+      name: String(data.get("name")),
+      gender: data.get("gender") as "F" | "M",
+      className: String(data.get("className")),
+      guardian: String(data.get("guardian")),
+      phone: String(data.get("phone")),
+      guardianEmail: String(data.get("guardianEmail")),
+      status: String(data.get("status")) as StudentForm["status"]
+    };
+    setSaving(true);
+    const saved = editing ? await updateStudent(editing.id, value) : await addStudent(value);
+    setSaving(false);
+    if (saved) {
+      modal.hide();
+      setEditing(null);
+    }
+  }
+
+  return <>
+    <PageIntro title="Gestion des élèves" text={`${students.length} élèves enregistrés dans Glory House.`} action={role !== "finance" && <button className="btn primary" onClick={openCreate}><Plus/>Ajouter un élève</button>}/>
+    <section className="app-card table-card">
+      <div className="table-tools">
+        <SearchBox value={query} onChange={setQuery} placeholder="Nom, matricule, classe ou parent…"/>
+        <select aria-label="Classe" value={className} onChange={event => setClassName(event.target.value)}><option value="">Toutes les classes</option>{classes.map(schoolClass => <option key={schoolClass.id}>{schoolClass.name}</option>)}</select>
+        <select aria-label="Statut" value={status} onChange={event => setStatus(event.target.value)}><option value="">Tous les statuts</option>{studentStatuses.map(value => <option key={value}>{value}</option>)}</select>
+        <span>{list.length} résultat(s)</span>
+      </div>
+      <div className="responsive-table"><table>
+        <thead><tr><th>MATRICULE</th><th>ÉLÈVE</th><th>CLASSE</th><th>PARENTS / TUTEUR</th><th>TÉLÉPHONE</th><th>STATUT</th>{role !== "finance" && <th>ACTIONS</th>}</tr></thead>
+        <tbody>{list.map(student => <tr key={student.id}>
+          <td><b>{student.registrationNumber ?? student.id}</b></td>
+          <td><span className="avatar">{student.name.split(" ").map(name => name[0]).slice(0, 2)}</span><StudentNameLink id={student.id} name={student.name}/></td>
+          <td>{student.className}</td><td>{student.guardian || "—"}</td><td>{student.phone}</td><td><Status value={student.status}/></td>
+          {role !== "finance" && <td><button className="btn ghost" onClick={() => openEdit(student)}><Pencil/>Modifier</button></td>}
+        </tr>)}</tbody>
+      </table></div>
+    </section>
+    {modal.open && <Modal title={editing ? "Modifier l’élève" : "Ajouter un élève"} text={editing ? "Mettez à jour les informations du dossier élève." : "Créez le dossier administratif de l’élève."} onClose={closeModal}>
+      <form className="app-form" onSubmit={submit}>
+        <Field label="Nom complet"><input name="name" defaultValue={editing?.name ?? ""} required/></Field>
+        <div className="form-row">
+          <Field label="Sexe"><select name="gender" defaultValue={editing?.gender ?? "F"}><option value="F">Féminin</option><option value="M">Masculin</option></select></Field>
+          <Field label="Classe"><select name="className" defaultValue={editing?.className ?? classes[0]?.name ?? ""} required>{classes.map(schoolClass => <option key={schoolClass.id}>{schoolClass.name}</option>)}</select></Field>
+        </div>
+        <Field label="Nom du parent ou tuteur"><input name="guardian" defaultValue={editing?.guardian ?? ""} required/></Field>
+        <div className="form-row">
+          <Field label="Téléphone"><input name="phone" defaultValue={editing?.phone ?? ""} required/></Field>
+          <Field label="E-mail du parent ou tuteur"><input name="guardianEmail" type="email" maxLength={254} defaultValue={editing?.guardianEmail ?? ""} required/></Field>
+        </div>
+        {editing && <Field label="Statut"><select name="status" defaultValue={editing.status}>{studentStatuses.map(value => <option key={value}>{value}</option>)}</select></Field>}
+        <div className="form-actions">
+          <button type="button" className="btn ghost" onClick={closeModal}>Annuler</button>
+          <button className="btn primary" disabled={saving || classes.length === 0}>{editing ? "Enregistrer" : "Créer le dossier"}</button>
+        </div>
+        {classes.length === 0 && <p role="alert">Créez d’abord une classe pour inscrire un élève.</p>}
+      </form>
+    </Modal>}
+  </>;
+}

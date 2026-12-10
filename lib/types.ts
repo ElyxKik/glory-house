@@ -11,9 +11,10 @@ export const studentStatuses = ["Actif", "Inactif", "Partant", "Abandon"] as con
 export type StudentStatus = typeof studentStatuses[number];
 
 export type Student = { id: string; registrationNumber?: string | null; name: string; gender: "F" | "M"; className: string; guardian: string; guardianEmail?: string; phone: string; status: StudentStatus };
+export type StudentForm = { name: string; gender: "F" | "M"; className: string; guardian: string; guardianEmail: string; phone: string; status: StudentStatus };
 export const classLevels = ["Crèche", "Maternelle", "Primaire", "Humanité"] as const;
 
 export type SchoolClass = { id: string; name: string; level: string; teacher: string; students: number; capacity: number | null };
 export type SchoolRequest = { id: string; subject: string; details: string; category: string; amount: number | null; currency?: Currency | null; status: RequestStatus; requestedBy: string; createdAt: string };
-export type Transaction = { studentId?: string | null; id: string; label: string; category: string; amount: number; currency?: Currency | null; kind: "income" | "expense"; status: "pending" | "approved" | "rejected"; date: string };
+export type Transaction = { studentId?: string | null; installments?: { number: number; amount: number }[]; id: string; label: string; category: string; amount: number; currency?: Currency | null; kind: "income" | "expense"; status: "pending" | "approved" | "rejected"; date: string };
 export type StaffUser = { id: string; name: string; email: string; role: Role; active: boolean };
