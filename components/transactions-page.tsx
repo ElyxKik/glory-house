@@ -11,7 +11,8 @@ import { StudentPicker, type PaymentStudent } from "./student-picker";
 import { Field, Modal, money, PageIntro, SearchBox, Status, useModal } from "./ui";
 
 type Installment = { number: number; amount: number; paid: number; remaining: number };
-type FeeSchedule = { studentId: string; className: string; level: string; currency: "USD"; installments: Installment[] };
+type PaymentHistory = { id: string; label: string; amount: number; currency: Currency; status: string; date: string; installments: { number: number; amount: number }[] };
+type FeeSchedule = { studentId: string; className: string; level: string; currency: "USD"; installments: Installment[]; history: PaymentHistory[] };
 
 export function TransactionsPage({ mode = "all" }: { mode?: "all" | "payments" | "expenses" }) {
   const { transactions, addTransaction, role } = useStore();
@@ -254,6 +255,7 @@ export function TransactionsPage({ mode = "all" }: { mode?: "all" | "payments" |
         {!detailPayment.studentId && <p>Aucun élève n’est associé à ce paiement.</p>}
         {detailSchedule && <>
           <p><b>Classe :</b> {detailSchedule.className} · {detailSchedule.level}</p>
+          <p><b>Total des frais :</b> {money(detailSchedule.installments.reduce((sum, installment) => sum + installment.amount, 0), "USD")} · <b>Total payé :</b> {money(detailSchedule.installments.reduce((sum, installment) => sum + installment.paid, 0), "USD")} · <b>Total restant :</b> {money(detailSchedule.installments.reduce((sum, installment) => sum + installment.remaining, 0), "USD")}</p>
           <div className="responsive-table"><table><thead><tr><th>TRANCHE</th><th>MONTANT</th><th>PAYÉ PAR CE VERSEMENT</th><th>TOTAL PAYÉ</th><th>RESTE</th></tr></thead><tbody>
             {detailSchedule.installments.map(installment => <tr key={installment.number}>
               <td>{installment.number}{installment.number === 1 ? "re" : "e"}</td>
@@ -269,6 +271,17 @@ export function TransactionsPage({ mode = "all" }: { mode?: "all" | "payments" |
             <th>{money(detailSchedule.installments.reduce((sum, installment) => sum + installment.paid, 0), "USD")}</th>
             <th>{money(detailSchedule.installments.reduce((sum, installment) => sum + installment.remaining, 0), "USD")}</th>
           </tr></tfoot></table></div>
+          <h3>Historique de tous les paiements</h3>
+          <div className="responsive-table"><table><thead><tr><th>DATE</th><th>PAIEMENT</th><th>TRANCHE(S) PAYÉE(S)</th><th>MONTANT TOTAL</th><th>STATUT</th></tr></thead><tbody>
+            {detailSchedule.history.map(payment => <tr key={payment.id} aria-current={payment.id === detailPayment.id ? "true" : undefined}>
+              <td>{payment.date}</td>
+              <td>{payment.label}</td>
+              <td>{payment.installments.length ? payment.installments.map(item => `T${item.number} : ${money(item.amount, payment.currency)}`).join(" · ") : "Répartition indisponible"}</td>
+              <td>{money(payment.amount, payment.currency)}</td>
+              <td><Status value={payment.status}/></td>
+            </tr>)}
+            {!detailSchedule.history.length && <tr><td colSpan={5}>Aucun paiement enregistré pour cet élève.</td></tr>}
+          </tbody></table></div>
         </>}
         <div className="form-actions"><button type="button" className="btn primary" onClick={() => { setDetailPayment(null); setDetailSchedule(null); }}>Fermer</button></div>
       </div>
