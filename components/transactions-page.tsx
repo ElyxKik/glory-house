@@ -188,9 +188,11 @@ export function TransactionsPage({ mode = "all" }: { mode?: "all" | "payments" |
                 <td>{money(installment.paid, "USD")}</td><td>{money(installment.remaining, "USD")}</td>
               </tr>)}
             </tbody></table></div>
-            <Field label="Montant payé (USD)"><input name="amount" type="number" min="0.01" max={totalRemaining} step="0.01" value={paymentAmount} onChange={event => setPaymentAmount(event.target.value)} required/></Field>
             {preview.length > 0 && <p>Répartition automatique : {preview.map(item => `tranche ${item.number} ${money(item.amount, "USD")}`).join(" puis ")}.</p>}
-            <input type="hidden" name="studentId" value={selectedStudent?.id ?? ""}/>
+          </>}
+          {selectedStudent && <>
+            <Field label="Montant payé (USD)"><input name="amount" type="number" min="0.01" max={schedule ? totalRemaining : undefined} step="0.01" value={paymentAmount} onChange={event => setPaymentAmount(event.target.value)} disabled={!schedule || scheduleLoading} required/></Field>
+            <input type="hidden" name="studentId" value={selectedStudent.id}/>
             <input type="hidden" name="currency" value="USD"/>
           </>}
         </>}
