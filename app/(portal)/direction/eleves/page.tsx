@@ -44,7 +44,7 @@ export default function Students() {
     const value: StudentForm = {
       name: String(data.get("name")),
       gender: data.get("gender") as "F" | "M",
-      className: String(data.get("className")),
+      classId: String(data.get("classId")),
       guardian: String(data.get("guardian")),
       phone: String(data.get("phone")),
       guardianEmail: String(data.get("guardianEmail")),
@@ -83,7 +83,7 @@ export default function Students() {
         <Field label="Nom complet"><input name="name" defaultValue={editing?.name ?? ""} required/></Field>
         <div className="form-row">
           <Field label="Sexe"><select name="gender" defaultValue={editing?.gender ?? "F"}><option value="F">Féminin</option><option value="M">Masculin</option></select></Field>
-          <Field label="Classe"><select name="className" defaultValue={editing?.className ?? classes[0]?.name ?? ""} required>{classes.map(schoolClass => <option key={schoolClass.id}>{schoolClass.name}</option>)}</select></Field>
+          <Field label="Classe"><select name="classId" defaultValue={classes.find(schoolClass => schoolClass.name === editing?.className)?.id ?? classes[0]?.id ?? ""} required>{classes.map(schoolClass => <option key={schoolClass.id} value={schoolClass.id}>{schoolClass.name}</option>)}</select></Field>
         </div>
         <Field label="Nom du parent ou tuteur"><input name="guardian" defaultValue={editing?.guardian ?? ""} required/></Field>
         <div className="form-row">

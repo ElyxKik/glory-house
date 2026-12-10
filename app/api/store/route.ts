@@ -69,7 +69,7 @@ export async function POST(request: Request) {
     if (action === "addStudent") {
       if (!isValidStudent(v, false)) return NextResponse.json({ error: "Vérifiez les informations de l’élève et l’adresse e-mail du parent." }, { status: 400 });
       const guardianEmail = v.guardianEmail.trim().toLowerCase();
-      const { data: c } = await db.from("classes").select("id").eq("name", v.className.trim()).single();
+      const { data: c } = await db.from("classes").select("id,name").eq("id", v.classId).maybeSingle();
       if (!c) return NextResponse.json({ error: "Classe introuvable." }, { status: 400 });
       const created = await db.from("students")
         .insert({ full_name: v.name.trim(), gender: v.gender, guardian_name: v.guardian.trim(), guardian_phone: v.phone.trim(), guardian_email: guardianEmail, class_id: c.id })
@@ -84,7 +84,7 @@ export async function POST(request: Request) {
             title: "Inscription confirmée",
             paragraphs: [
               student.guardian_name ? `Bonjour ${student.guardian_name},` : "Bonjour,",
-              `Nous confirmons l’inscription de ${student.full_name} dans la classe ${v.className} au Complexe scolaire Glory House.`,
+              `Nous confirmons l’inscription de ${student.full_name} dans la classe ${c.name} au Complexe scolaire Glory House.`,
               `Matricule de l’élève : ${student.registration_number ?? student.id}.`
             ],
             idempotencyKey: `student-registration/${student.id}`
@@ -96,7 +96,7 @@ export async function POST(request: Request) {
     }
     if (action === "updateStudent") {
       if (!isValidId(id) || !isValidStudent(v, true)) return NextResponse.json({ error: "Vérifiez les informations de l’élève et l’adresse e-mail du parent." }, { status: 400 });
-      const { data: c } = await db.from("classes").select("id").eq("name", v.className.trim()).single();
+      const { data: c } = await db.from("classes").select("id").eq("id", v.classId).maybeSingle();
       if (!c) return NextResponse.json({ error: "Classe introuvable." }, { status: 400 });
       result = await db.from("students").update({ full_name: v.name.trim(), gender: v.gender, class_id: c.id, guardian_name: v.guardian.trim(), guardian_phone: v.phone.trim(), guardian_email: v.guardianEmail.trim().toLowerCase(), status: v.status }).eq("id", id).select("id").maybeSingle();
     }
@@ -141,7 +141,7 @@ function isValidClass(value: any): value is { name: string; level: string; teach
 function isValidStudent(value: any, includeStatus: boolean): boolean {
   return !!value && typeof value.name === "string" && value.name.trim().length > 0 && value.name.trim().length <= 150
     && (value.gender === "F" || value.gender === "M")
-    && typeof value.className === "string" && value.className.trim().length > 0 && value.className.trim().length <= 100
+    && isValidId(value.classId)
     && typeof value.guardian === "string" && value.guardian.trim().length > 0 && value.guardian.trim().length <= 150
     && typeof value.phone === "string" && value.phone.trim().length > 0 && value.phone.trim().length <= 40
     && isEmail(typeof value.guardianEmail === "string" ? value.guardianEmail.trim() : "")
