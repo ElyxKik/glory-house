@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Pencil, Plus } from "lucide-react";
 import { useStore } from "@/app/providers";
 import { StudentNameLink } from "@/components/student-name-link";
@@ -13,6 +13,7 @@ export default function Students() {
   const [className, setClassName] = useState("");
   const [status, setStatus] = useState("");
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [editing, setEditing] = useState<Student | null>(null);
   const modal = useModal();
   const list = useMemo(() => students.filter(student =>
@@ -32,7 +33,7 @@ export default function Students() {
   }
 
   function closeModal() {
-    if (saving) return;
+    if (savingRef.current) return;
     modal.hide();
     setEditing(null);
   }
@@ -52,12 +53,17 @@ export default function Students() {
       guardianEmail: String(data.get("guardianEmail")),
       status: String(data.get("status")) as StudentForm["status"]
     };
+    savingRef.current = true;
     setSaving(true);
-    const saved = editing ? await updateStudent(editing.id, value) : await addStudent(value);
-    setSaving(false);
-    if (saved) {
-      modal.hide();
-      setEditing(null);
+    try {
+      const saved = editing ? await updateStudent(editing.id, value) : await addStudent(value);
+      if (saved) {
+        modal.hide();
+        setEditing(null);
+      }
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
   }
 
@@ -99,7 +105,7 @@ export default function Students() {
         {editing && <Field label="Statut"><select name="status" defaultValue={editing.status}>{studentStatuses.map(value => <option key={value}>{value}</option>)}</select></Field>}
         <div className="form-actions">
           <button type="button" className="btn ghost" onClick={closeModal}>Annuler</button>
-          <button className="btn primary" disabled={saving || classes.length === 0}>{editing ? "Enregistrer" : "Créer le dossier"}</button>
+          <button className="btn primary" aria-busy={saving} disabled={saving || classes.length === 0}>{saving ? "Enregistrement…" : editing ? "Enregistrer" : "Créer le dossier"}</button>
         </div>
         {classes.length === 0 && <p role="alert">Créez d’abord une classe pour inscrire un élève.</p>}
       </form>

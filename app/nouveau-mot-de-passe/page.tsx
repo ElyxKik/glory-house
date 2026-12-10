@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export default function NewPassword() {
   const [invitation, setInvitation] = useState("");
@@ -10,6 +10,7 @@ export default function NewPassword() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const busyRef = useRef(false);
 
   useEffect(() => {
     const hash = new URLSearchParams(window.location.hash.slice(1));
@@ -22,7 +23,7 @@ export default function NewPassword() {
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busyRef.current) return;
     const form = new FormData(event.currentTarget);
     const requestCode = !invitation && !requested;
     const password = form.get("password");
@@ -35,6 +36,7 @@ export default function NewPassword() {
       ? { action: "request", email }
       : invitation ? { action: "invite", tokenHash: invitation, password }
       : { action: "reset", email, otp: form.get("otp"), password };
+    busyRef.current = true;
     setBusy(true);
     setError("");
     try {
@@ -48,6 +50,7 @@ export default function NewPassword() {
     } catch (error) {
       setError(error instanceof Error ? error.message : "Service indisponible.");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
@@ -68,7 +71,7 @@ export default function NewPassword() {
             <label>Confirmer le mot de passe<div><input name="confirmation" type="password" autoComplete="new-password" minLength={12} maxLength={128} required/></div></label>
           </>}
           {error && <p className="login-error" role="alert">{error}</p>}
-          <button className="login-submit" disabled={busy}>{busy ? "Un instant…" : invitation || requested ? "Enregistrer le mot de passe" : "Envoyer un code"}</button>
+          <button className="login-submit" aria-busy={busy} disabled={busy}>{busy ? "Un instant…" : invitation || requested ? "Enregistrer le mot de passe" : "Envoyer un code"}</button>
           {requested && <button type="button" className="btn ghost" disabled={busy} onClick={() => { setRequested(false); setError(""); }}>Demander un autre code</button>}
         </>}
         <Link href="/connexion">{done ? "Se connecter" : "Retour à la connexion"}</Link>

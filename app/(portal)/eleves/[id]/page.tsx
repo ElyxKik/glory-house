@@ -112,7 +112,7 @@ function StudentDetail({ id, finance }: { id: string; finance: boolean }) {
             {studentStatuses.map(option => <option key={option}>{option}</option>)}
           </select>
         </Field>
-        <div className="form-actions"><button className="btn primary" disabled={saving || status === student.status}>Enregistrer le statut</button></div>
+        <div className="form-actions"><button className="btn primary" aria-busy={saving} disabled={saving || status === student.status}>{saving ? "Enregistrement…" : "Enregistrer le statut"}</button></div>
         {error && <p role="alert">{error}</p>}
         {saved && <p role="status">Statut mis à jour.</p>}
       </form>}

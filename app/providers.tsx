@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Modal } from "@/components/ui";
 import type { Role, SchoolClass, SchoolRequest, StaffUser, Student, StudentForm, Transaction } from "@/lib/types";
@@ -11,6 +11,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   const [balanceModalOpen, setBalanceModalOpen] = useState(false);
+  const mutationInFlight = useRef(false);
   const publicPage = ["/connexion", "/nouveau-mot-de-passe", "/"].includes(path);
   async function load() {
     const response = await fetch("/api/store", { cache: "no-store" });
@@ -20,6 +21,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
   }
   useEffect(() => { if (!publicPage) { setLoaded(false); setError(""); load().catch(e => setError(e.message)); } }, [path, publicPage]);
   async function mutate(action: string, payload: object): Promise<boolean> {
+    if (mutationInFlight.current) return false;
+    mutationInFlight.current = true;
     setError("");
     try {
       const response = await fetch("/api/store", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, ...payload }) });
@@ -35,12 +38,18 @@ export function Providers({ children }: { children: React.ReactNode }) {
       await load().catch(() => setError(result.warning || "Enregistrement effectué. Actualisez la page pour voir les dernières données."));
       return true;
     } catch(e) {
+      if (e instanceof Error && e.name === "AbortError") {
+        setError("");
+        return false;
+      }
       const message = e instanceof Error ? e.message : "Opération impossible.";
       if (/solde disponible|solde insuffisant/i.test(message)) {
         setError("");
         setBalanceModalOpen(true);
       } else setError(message);
       return false;
+    } finally {
+      mutationInFlight.current = false;
     }
   }
   const value: Store = { ...data, setRole: () => {}, addStudent: value => mutate("addStudent", { value }), updateStudent: (id,value) => mutate("updateStudent", { id,value }), addClass: value => mutate("addClass", { value }), updateClass: (id,value) => mutate("updateClass", { id,value }), deleteClass: id => mutate("deleteClass", { id }), addRequest: value => mutate("addRequest", { value }), decideRequest: (id,approved) => mutate("decideRequest", { id,approved }), addTransaction: value => mutate("addTransaction", { value }), decideTransaction: (id,approved) => mutate("decideTransaction", { id,approved }), addUser: () => setError("Utilisez la page Utilisateurs."), toggleUser: () => setError("Modification du statut indisponible.") };

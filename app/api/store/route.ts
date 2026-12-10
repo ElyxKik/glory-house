@@ -67,10 +67,11 @@ export async function POST(request: Request) {
       result = await db.from("classes").delete().eq("id", id).select("id").maybeSingle();
     }
     if (action === "addStudent") {
-      if (!isValidStudent(v, false)) return NextResponse.json({ error: "Vérifiez les informations de l’élève et l’adresse e-mail du parent." }, { status: 400 });
+      if (!isValidStudent(v, false)) return NextResponse.json({ error: "Renseignez le nom, le sexe, la classe, le parent, le téléphone et un e-mail valide." }, { status: 400 });
       const guardianEmail = v.guardianEmail.trim().toLowerCase();
-      const { data: c } = await db.from("classes").select("id,name").eq("id", v.classId).maybeSingle();
-      if (!c) return NextResponse.json({ error: "Classe introuvable." }, { status: 400 });
+      const { data: c, error: classError } = await resolveStudentClass(db, v);
+      if (classError) return NextResponse.json({ error: "Impossible de vérifier la classe. Actualisez la page et réessayez." }, { status: 500 });
+      if (!c) return NextResponse.json({ error: "La classe sélectionnée n’existe plus. Actualisez la liste des classes." }, { status: 400 });
       const created = await db.from("students")
         .insert({ full_name: v.name.trim(), gender: v.gender, guardian_name: v.guardian.trim(), guardian_phone: v.phone.trim(), guardian_email: guardianEmail, class_id: c.id })
         .select("id,full_name,guardian_name,registration_number").single();
@@ -96,8 +97,9 @@ export async function POST(request: Request) {
     }
     if (action === "updateStudent") {
       if (!isValidId(id) || !isValidStudent(v, true)) return NextResponse.json({ error: "Vérifiez les informations de l’élève et l’adresse e-mail du parent." }, { status: 400 });
-      const { data: c } = await db.from("classes").select("id").eq("id", v.classId).maybeSingle();
-      if (!c) return NextResponse.json({ error: "Classe introuvable." }, { status: 400 });
+      const { data: c, error: classError } = await resolveStudentClass(db, v);
+      if (classError) return NextResponse.json({ error: "Impossible de vérifier la classe. Actualisez la page et réessayez." }, { status: 500 });
+      if (!c) return NextResponse.json({ error: "La classe sélectionnée n’existe plus. Actualisez la liste des classes." }, { status: 400 });
       if (!isValidRegistrationNumber(v.registrationNumber) || !isValidDate(v.enrolledAt)) return NextResponse.json({ error: "Vérifiez le matricule et la date d’inscription." }, { status: 400 });
       result = await db.from("students").update({ full_name: v.name.trim(), registration_number: v.registrationNumber.trim().toUpperCase(), enrolled_at: v.enrolledAt, gender: v.gender, class_id: c.id, guardian_name: v.guardian.trim(), guardian_phone: v.phone.trim(), guardian_email: v.guardianEmail.trim().toLowerCase(), status: v.status }).eq("id", id).select("id").maybeSingle();
     }
@@ -122,11 +124,27 @@ export async function POST(request: Request) {
       if (action === "decideTransaction") query = query.eq("kind", "expense");
       result = await query.select("id");
     }
-    if (result?.error) { console.error("Store mutation rejected", { action, code: result.error.code }); return NextResponse.json({ error: result.error.code === "23505" && action === "updateStudent" ? "Ce matricule est déjà utilisé par un autre élève." : result.error.message.includes("solde disponible") ? "Le montant demandé dépasse le solde disponible dans cette devise." : result.error.message.includes("devise à renseigner") ? "Renseignez la devise de cette écriture historique avant de l’approuver." : result.error.message.includes("solde restant des frais") ? "Le paiement dépasse le solde restant des frais scolaires de cet élève." : result.error.message.includes("Échéancier") ? "Aucun échéancier de frais n’est configuré pour cet élève." : "Opération refusée par la base. Vérifiez les permissions et les migrations." }, { status: 400 }); }
+    if (result?.error) {
+      console.error("Store mutation rejected", { action, code: result.error.code, message: result.error.message });
+      const errorMessage = result.error.code === "23505" && action === "updateStudent" ? "Ce matricule est déjà utilisé par un autre élève."
+        : result.error.code === "23505" && action === "addStudent" ? "Le matricule généré existe déjà. Réessayez l’inscription."
+        : result.error.code === "42501" ? "Votre rôle ne permet pas cette opération."
+        : result.error.code === "42P01" || result.error.code === "42703" ? "La base de données n’est pas à jour. Appliquez les migrations de l’application."
+        : result.error.message.includes("solde disponible") ? "Le montant demandé dépasse le solde disponible dans cette devise."
+        : result.error.message.includes("devise à renseigner") ? "Renseignez la devise de cette écriture historique avant de l’approuver."
+        : result.error.message.includes("solde restant des frais") ? "Le paiement dépasse le solde restant des frais scolaires de cet élève."
+        : result.error.message.includes("Échéancier") ? "Aucun échéancier de frais n’est configuré pour cet élève."
+        : result.error.code === "23514" ? "Une valeur de l’élève ne respecte pas le format attendu. Vérifiez le matricule et le sexe."
+        : "Enregistrement refusé. Vérifiez les informations saisies et réessayez.";
+      return NextResponse.json({ error: errorMessage }, { status: result.error.code === "42501" ? 403 : 400 });
+    }
     if (["updateClass", "deleteClass", "updateStudent"].includes(action) && !result?.data) return NextResponse.json({ error: "Enregistrement introuvable. Actualisez la page." }, { status: 404 });
     if (!result || (Array.isArray(result.data) && !result.data.length)) return NextResponse.json({ error: "Cette opération a déjà été traitée ou n’est plus en attente. Actualisez la page." }, { status: 409 });
     return NextResponse.json({ ok: true, warning });
-  } catch { return NextResponse.json({ error: "Opération impossible." }, { status: 400 }); }
+  } catch (error) {
+    console.error("Store mutation failed", error instanceof Error ? error.message : "Unexpected error");
+    return NextResponse.json({ error: "Une erreur serveur a interrompu l’opération. Réessayez." }, { status: 500 });
+  }
 }
 
 function isValidId(value: unknown): value is string {
@@ -142,11 +160,23 @@ function isValidClass(value: any): value is { name: string; level: string; teach
 function isValidStudent(value: any, includeStatus: boolean): boolean {
   return !!value && typeof value.name === "string" && value.name.trim().length > 0 && value.name.trim().length <= 150
     && (value.gender === "F" || value.gender === "M")
-    && isValidId(value.classId)
+    && (isValidId(value.classId) || (typeof value.className === "string" && value.className.trim().length > 0 && value.className.trim().length <= 100))
     && typeof value.guardian === "string" && value.guardian.trim().length > 0 && value.guardian.trim().length <= 150
     && typeof value.phone === "string" && value.phone.trim().length > 0 && value.phone.trim().length <= 40
     && isEmail(typeof value.guardianEmail === "string" ? value.guardianEmail.trim() : "")
     && (!includeStatus || studentStatuses.some(status => status === value.status));
+}
+
+async function resolveStudentClass(db: Awaited<ReturnType<typeof createServerSupabaseClient>>, value: any) {
+  if (isValidId(value.classId)) {
+    const byId = await db.from("classes").select("id,name").eq("id", value.classId).maybeSingle();
+    if (byId.error || byId.data) return byId;
+  }
+  if (typeof value.className !== "string" || !value.className.trim()) return { data: null, error: null };
+  const { data, error } = await db.from("classes").select("id,name");
+  if (error) return { data: null, error };
+  const matches = (data ?? []).filter(schoolClass => schoolClass.name.trim() === value.className.trim());
+  return { data: matches.length === 1 ? matches[0] : null, error: null };
 }
 
 function isValidRegistrationNumber(value: unknown): value is string {

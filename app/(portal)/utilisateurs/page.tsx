@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Field, Modal, PageIntro, useModal } from "@/components/ui";
 import type { Role, StaffUser } from "@/lib/types";
@@ -16,6 +16,7 @@ export default function Users() {
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("");
   const [filterRole, setFilterRole] = useState("");
+  const busyRef = useRef(false);
   const modal = useModal();
 
   async function load() {
@@ -30,7 +31,8 @@ export default function Users() {
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setError("");
     setMessage("");
@@ -49,13 +51,15 @@ export default function Users() {
     } catch (error) {
       setError(error instanceof Error ? error.message : "Service indisponible.");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
 
   async function removeUser() {
-    if (!selected || busy) return;
+    if (!selected || busyRef.current) return;
     const id = selected.id;
+    busyRef.current = true;
     setBusy(true);
     setError("");
     setMessage("");
@@ -77,6 +81,7 @@ export default function Users() {
     } catch (error) {
       setError(error instanceof Error ? error.message : "Impossible de terminer la suppression.");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
@@ -114,7 +119,7 @@ export default function Users() {
         {error && <p role="alert">{error}</p>}
         <div className="form-actions">
           <button type="button" className="btn ghost" disabled={busy} onClick={modal.hide}>Annuler</button>
-          <button className="btn primary" disabled={busy}>{busy ? "Création…" : "Créer le compte"}</button>
+          <button className="btn primary" aria-busy={busy} disabled={busy}>{busy ? "Création…" : "Créer le compte"}</button>
         </div>
       </form>
     </Modal>}
@@ -124,7 +129,7 @@ export default function Users() {
       {error && <p role="alert">{error}</p>}
       <div className="form-actions">
         <button type="button" className="btn ghost" disabled={busy} onClick={() => { setSelected(null); setError(""); }}>Annuler</button>
-        <button type="button" className="btn user-delete-confirm" disabled={busy} onClick={removeUser}>
+        <button type="button" className="btn user-delete-confirm" aria-busy={busy} disabled={busy} onClick={removeUser}>
           {busy ? "Suppression…" : "Supprimer le compte"}
         </button>
       </div>

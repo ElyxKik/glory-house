@@ -3,7 +3,7 @@
 import { Eye, EyeOff, Lock, Mail } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 export default function Login() {
   const router = useRouter();
@@ -12,12 +12,14 @@ export default function Login() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [verifying, setVerifying] = useState(false);
+  const loadingRef = useRef(false);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (loading) return;
+    if (loadingRef.current) return;
     const form = new FormData(event.currentTarget);
     const body = verifying ? { action: "verify", otp: form.get("otp") } : { email, password: form.get("password") };
+    loadingRef.current = true;
     setLoading(true);
     setError("");
     try {
@@ -35,6 +37,7 @@ export default function Login() {
     } catch (error) {
       setError(error instanceof Error ? error.message : "Connexion impossible.");
     } finally {
+      loadingRef.current = false;
       setLoading(false);
     }
   }
@@ -54,7 +57,7 @@ export default function Login() {
           <label>Mot de passe<div><Lock/><input name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" required/><button type="button" aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff/> : <Eye/>}</button></div></label>
         </>}
         {error && <div className="login-error" role="alert">{error}</div>}
-        <button className="login-submit" disabled={loading}>{loading ? "Un instant…" : verifying ? "Vérifier le code" : "Se connecter"}</button>
+        <button className="login-submit" aria-busy={loading} disabled={loading}>{loading ? "Un instant…" : verifying ? "Vérifier le code" : "Se connecter"}</button>
         {verifying
           ? <button type="button" className="btn ghost" disabled={loading} onClick={() => { setVerifying(false); setError(""); }}>Recommencer la connexion</button>
           : <Link href="/nouveau-mot-de-passe">Mot de passe oublié ?</Link>}

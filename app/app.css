@@ -49,3 +49,6 @@
   color: #fff;
 }
 .logout-link{width:100%;border:0;background:transparent;text-align:left;cursor:pointer;font:inherit}.logout-link:disabled{opacity:.65;cursor:wait}
+.btn[aria-busy="true"]::before,.login-submit[aria-busy="true"]::before{content:"";width:13px;height:13px;display:inline-block;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:submit-spin .7s linear infinite}
+button[aria-busy="true"]{cursor:wait;opacity:.8}
+@keyframes submit-spin{to{transform:rotate(360deg)}}

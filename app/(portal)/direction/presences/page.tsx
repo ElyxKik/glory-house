@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useStore } from "@/app/providers";
 import { StudentNameLink } from "@/components/student-name-link";
 import { Field, PageIntro } from "@/components/ui";
@@ -36,6 +36,7 @@ function AttendanceRegister({ classId, date }: { classId: string; date: string }
   const [changes, setChanges] = useState<Record<string, AttendanceStatus>>({});
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
@@ -60,9 +61,10 @@ function AttendanceRegister({ classId, date }: { classId: string; date: string }
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving || !students) return;
+    if (savingRef.current || !students) return;
     const marks = Object.entries(changes).map(([studentId, status]) => ({ studentId, status }));
     if (!marks.length) return;
+    savingRef.current = true;
     setSaving(true);
     setError("");
     setSaved(false);
@@ -80,6 +82,7 @@ function AttendanceRegister({ classId, date }: { classId: string; date: string }
     } catch (error) {
       setError(error instanceof Error ? error.message : "Enregistrement impossible.");
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
@@ -111,7 +114,7 @@ function AttendanceRegister({ classId, date }: { classId: string; date: string }
       </table>
     </div>
     <div className="form-actions">
-      <button className="btn primary" disabled={saving || !Object.keys(changes).length}>{saving ? "Enregistrement…" : "Enregistrer les présences"}</button>
+      <button className="btn primary" aria-busy={saving} disabled={saving || !Object.keys(changes).length}>{saving ? "Enregistrement…" : "Enregistrer les présences"}</button>
     </div>
     {error && <p role="alert">{error}</p>}
     {saved && <p role="status">Présences enregistrées.</p>}

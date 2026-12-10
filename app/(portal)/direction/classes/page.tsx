@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Pencil, Plus, School, Trash2, Users } from "lucide-react";
 import { useStore } from "@/app/providers";
 import { Field, Modal, PageIntro, useModal } from "@/components/ui";
@@ -11,6 +11,7 @@ export default function Classes() {
   const [query, setQuery] = useState("");
   const [level, setLevel] = useState("");
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [editing, setEditing] = useState<SchoolClass | null>(null);
   const modal = useModal();
   const filterLevels = new Set([...classLevels, ...classes.map(schoolClass => schoolClass.level).filter(Boolean)]);
@@ -31,27 +32,37 @@ export default function Classes() {
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving) return;
+    if (savingRef.current) return;
     const form = new FormData(event.currentTarget);
     const value = {
       name: String(form.get("name")),
       level: String(form.get("level")),
       teacher: String(form.get("teacher"))
     };
+    savingRef.current = true;
     setSaving(true);
-    const saved = editing ? await updateClass(editing.id, value) : await addClass(value);
-    setSaving(false);
-    if (saved) {
-      modal.hide();
-      setEditing(null);
+    try {
+      const saved = editing ? await updateClass(editing.id, value) : await addClass(value);
+      if (saved) {
+        modal.hide();
+        setEditing(null);
+      }
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
   }
 
   async function remove(schoolClass: SchoolClass) {
-    if (!window.confirm(`Supprimer la classe « ${schoolClass.name} » ?`)) return;
+    if (savingRef.current || !window.confirm(`Supprimer la classe « ${schoolClass.name} » ?`)) return;
+    savingRef.current = true;
     setSaving(true);
-    await deleteClass(schoolClass.id);
-    setSaving(false);
+    try {
+      await deleteClass(schoolClass.id);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   }
 
   function closeModal() {
@@ -76,7 +87,7 @@ export default function Classes() {
         <div className="capacity"><div><Users/><span>Nombre d’élèves</span></div><b>{schoolClass.students}</b></div>
         {role !== "finance" && <div className="form-actions">
           <button className="btn ghost" onClick={() => openEdit(schoolClass)}><Pencil/>Modifier</button>
-          <button className="btn ghost" onClick={() => remove(schoolClass)} disabled={saving}><Trash2/>Supprimer</button>
+          <button className="btn ghost" aria-busy={saving} onClick={() => remove(schoolClass)} disabled={saving}><Trash2/>{saving ? "Suppression…" : "Supprimer"}</button>
         </div>}
       </article>)}
     </section>
@@ -92,7 +103,7 @@ export default function Classes() {
         <Field label="Titulaire"><input name="teacher" defaultValue={editing?.teacher ?? ""} required/></Field>
         <div className="form-actions">
           <button type="button" className="btn ghost" onClick={closeModal}>Annuler</button>
-          <button className="btn primary" disabled={saving}>{editing ? "Enregistrer" : "Créer"}</button>
+          <button className="btn primary" aria-busy={saving} disabled={saving}>{saving ? "Enregistrement…" : editing ? "Enregistrer" : "Créer"}</button>
         </div>
       </form>
     </Modal>}

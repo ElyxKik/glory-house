@@ -1,7 +1,7 @@
 "use client";
 
 import type { Currency } from "@/lib/types";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Eye, Plus } from "lucide-react";
 import { useStore } from "@/app/providers";
 import type { Transaction } from "@/lib/types";
@@ -20,12 +20,14 @@ export function TransactionsPage({ mode = "all" }: { mode?: "all" | "payments" |
   const [kind, setKind] = useState("");
   const [studentError, setStudentError] = useState(false);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [selectedStudent, setSelectedStudent] = useState<PaymentStudent | null>(null);
   const [schedule, setSchedule] = useState<FeeSchedule | null>(null);
   const [scheduleAmounts, setScheduleAmounts] = useState<number[]>([]);
   const [scheduleDirty, setScheduleDirty] = useState(false);
   const [scheduleLoading, setScheduleLoading] = useState(false);
   const [scheduleSaving, setScheduleSaving] = useState(false);
+  const scheduleSavingRef = useRef(false);
   const [scheduleError, setScheduleError] = useState("");
   const [paymentAmount, setPaymentAmount] = useState("");
   const [detailPayment, setDetailPayment] = useState<Transaction | null>(null);
@@ -122,7 +124,8 @@ export function TransactionsPage({ mode = "all" }: { mode?: "all" | "payments" |
   }
 
   async function saveSchedule() {
-    if (!selectedStudent || scheduleAmounts.length !== 3) return;
+    if (!selectedStudent || scheduleAmounts.length !== 3 || scheduleSavingRef.current) return;
+    scheduleSavingRef.current = true;
     setScheduleSaving(true);
     setScheduleError("");
     try {
@@ -143,6 +146,7 @@ export function TransactionsPage({ mode = "all" }: { mode?: "all" | "payments" |
     } catch (error) {
       setScheduleError(error instanceof Error ? error.message : "Modification de l’échéancier impossible.");
     } finally {
+      scheduleSavingRef.current = false;
       setScheduleSaving(false);
     }
   }
@@ -162,18 +166,28 @@ export function TransactionsPage({ mode = "all" }: { mode?: "all" | "payments" |
       setScheduleError("Saisissez un montant valide dans la limite du solde restant.");
       return;
     }
-    if (saving) return;
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
-    const saved = await addTransaction({
-      currency: mode === "payments" ? "USD" : data.get("currency") as Currency,
-      label: String(data.get("label")),
-      studentId: mode === "payments" ? selectedStudent?.id ?? "" : "",
-      category: String(data.get("category")),
-      amount: Number(data.get("amount")),
-      kind: mode === "payments" ? "income" : data.get("kind") as "income" | "expense"
-    });
-    setSaving(false);
-    if (saved) closeModal();
+    let saved = false;
+    try {
+      saved = await addTransaction({
+        currency: mode === "payments" ? "USD" : data.get("currency") as Currency,
+        label: String(data.get("label")),
+        studentId: mode === "payments" ? selectedStudent?.id ?? "" : "",
+        category: String(data.get("category")),
+        amount: Number(data.get("amount")),
+        kind: mode === "payments" ? "income" : data.get("kind") as "income" | "expense"
+      });
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+    if (saved) {
+      modal.hide();
+      setSelectedStudent(null);
+      setSchedule(null);
+    }
   }
 
   return <>
@@ -214,7 +228,7 @@ export function TransactionsPage({ mode = "all" }: { mode?: "all" | "payments" |
                 <td>{money(installment.paid, "USD")}</td><td>{money(Math.max((scheduleAmounts[index] ?? installment.amount) - installment.paid, 0), "USD")}</td>
               </tr>)}
             </tbody></table></div>
-            {role === "finance" && <button type="button" className="btn ghost" onClick={saveSchedule} disabled={scheduleSaving}>{scheduleSaving ? "Enregistrement…" : "Enregistrer les montants des tranches"}</button>}
+            {role === "finance" && <button type="button" className="btn ghost" aria-busy={scheduleSaving} onClick={saveSchedule} disabled={scheduleSaving}>{scheduleSaving ? "Enregistrement…" : "Enregistrer les montants des tranches"}</button>}
             <Field label="Montant payé (USD)"><input name="amount" type="number" min="0.01" max={totalRemaining} step="0.01" value={paymentAmount} onChange={event => setPaymentAmount(event.target.value)} required/></Field>
             {preview.length > 0 && <p>Répartition automatique : {preview.map(item => `tranche ${item.number} ${money(item.amount, "USD")}`).join(" puis ")}.</p>}
             <input type="hidden" name="studentId" value={selectedStudent?.id ?? ""}/>
@@ -228,7 +242,7 @@ export function TransactionsPage({ mode = "all" }: { mode?: "all" | "payments" |
           <Field label="Devise"><select name="currency" defaultValue="USD"><option value="USD">Dollar américain (USD)</option><option value="CDF">Franc congolais (CDF)</option></select></Field>
           <Field label="Catégorie"><select name="category" defaultValue="Matériel"><option>Matériel</option><option>Cantine</option><option>Entretien</option><option>Salaire</option><option>Autre</option></select></Field>
         </>}
-        <div className="form-actions"><button type="button" className="btn ghost" onClick={closeModal}>Annuler</button><button className="btn primary" disabled={saving || (mode === "payments" && (!schedule || scheduleLoading || scheduleDirty || totalRemaining <= 0))}>Soumettre</button></div>
+        <div className="form-actions"><button type="button" className="btn ghost" onClick={closeModal}>Annuler</button><button className="btn primary" aria-busy={saving} disabled={saving || (mode === "payments" && (!schedule || scheduleLoading || scheduleDirty || totalRemaining <= 0))}>{saving ? "Enregistrement…" : "Soumettre"}</button></div>
       </form>
     </Modal>}
     {detailPayment && <Modal title="Détail du paiement" text="Répartition de ce versement et situation actuelle des frais scolaires." onClose={() => { setDetailPayment(null); setDetailSchedule(null); }}>
