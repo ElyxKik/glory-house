@@ -33,7 +33,7 @@ export async function GET() {
   }
   return NextResponse.json({ role: profile.role, name: profile.full_name,
     classes: classes.map(c => ({ ...c, teacher: c.teacher ?? "", students: students.filter(s => s.class_id === c.id).length })),
-    students: students.map(s => ({ id: s.id, registrationNumber: s.registration_number ?? null, name: s.full_name, gender: s.gender ?? "", className: classes.find(c => c.id === s.class_id)?.name ?? "", guardian: s.guardian_name ?? "", guardianEmail: s.guardian_email ?? "", phone: s.guardian_phone ?? "", status: s.status ?? "Actif" })),
+    students: students.map(s => ({ id: s.id, registrationNumber: s.registration_number ?? null, enrolledAt: s.enrolled_at, name: s.full_name, gender: s.gender ?? "", className: classes.find(c => c.id === s.class_id)?.name ?? "", guardian: s.guardian_name ?? "", guardianEmail: s.guardian_email ?? "", phone: s.guardian_phone ?? "", status: s.status ?? "Actif" })),
     requests: (results[3].data as unknown as Record<string, any>[]).map(r => ({ ...r, category: r.category ?? "", requestedBy: profileNames.get(r.requested_by) ?? "Auteur inconnu", createdAt: formatDate(r.created_at, true) })),
     transactions: profile.role === "direction" ? [] : financialRows.map(t => ({ ...t, studentId: t.student_id ?? null, installments: installmentMap.get(t.id) ?? [], date: formatDate(t.created_at, true) })), users: []
   }, { headers: { "Cache-Control": "no-store" } });
@@ -98,7 +98,8 @@ export async function POST(request: Request) {
       if (!isValidId(id) || !isValidStudent(v, true)) return NextResponse.json({ error: "Vérifiez les informations de l’élève et l’adresse e-mail du parent." }, { status: 400 });
       const { data: c } = await db.from("classes").select("id").eq("id", v.classId).maybeSingle();
       if (!c) return NextResponse.json({ error: "Classe introuvable." }, { status: 400 });
-      result = await db.from("students").update({ full_name: v.name.trim(), gender: v.gender, class_id: c.id, guardian_name: v.guardian.trim(), guardian_phone: v.phone.trim(), guardian_email: v.guardianEmail.trim().toLowerCase(), status: v.status }).eq("id", id).select("id").maybeSingle();
+      if (!isValidRegistrationNumber(v.registrationNumber) || !isValidDate(v.enrolledAt)) return NextResponse.json({ error: "Vérifiez le matricule et la date d’inscription." }, { status: 400 });
+      result = await db.from("students").update({ full_name: v.name.trim(), registration_number: v.registrationNumber.trim().toUpperCase(), enrolled_at: v.enrolledAt, gender: v.gender, class_id: c.id, guardian_name: v.guardian.trim(), guardian_phone: v.phone.trim(), guardian_email: v.guardianEmail.trim().toLowerCase(), status: v.status }).eq("id", id).select("id").maybeSingle();
     }
     if (action === "addRequest") {
       if (v.amount != null && (!Number.isFinite(v.amount) || v.amount < 0.01)) return NextResponse.json({ error: "Le montant doit être supérieur à zéro." }, { status: 400 });
@@ -121,7 +122,7 @@ export async function POST(request: Request) {
       if (action === "decideTransaction") query = query.eq("kind", "expense");
       result = await query.select("id");
     }
-    if (result?.error) { console.error("Store mutation rejected", { action, code: result.error.code }); return NextResponse.json({ error: result.error.message.includes("solde disponible") ? "Le montant demandé dépasse le solde disponible dans cette devise." : result.error.message.includes("devise à renseigner") ? "Renseignez la devise de cette écriture historique avant de l’approuver." : result.error.message.includes("solde restant des frais") ? "Le paiement dépasse le solde restant des frais scolaires de cet élève." : result.error.message.includes("Échéancier") ? "Aucun échéancier de frais n’est configuré pour cet élève." : "Opération refusée par la base. Vérifiez les permissions et les migrations." }, { status: 400 }); }
+    if (result?.error) { console.error("Store mutation rejected", { action, code: result.error.code }); return NextResponse.json({ error: result.error.code === "23505" && action === "updateStudent" ? "Ce matricule est déjà utilisé par un autre élève." : result.error.message.includes("solde disponible") ? "Le montant demandé dépasse le solde disponible dans cette devise." : result.error.message.includes("devise à renseigner") ? "Renseignez la devise de cette écriture historique avant de l’approuver." : result.error.message.includes("solde restant des frais") ? "Le paiement dépasse le solde restant des frais scolaires de cet élève." : result.error.message.includes("Échéancier") ? "Aucun échéancier de frais n’est configuré pour cet élève." : "Opération refusée par la base. Vérifiez les permissions et les migrations." }, { status: 400 }); }
     if (["updateClass", "deleteClass", "updateStudent"].includes(action) && !result?.data) return NextResponse.json({ error: "Enregistrement introuvable. Actualisez la page." }, { status: 404 });
     if (!result || (Array.isArray(result.data) && !result.data.length)) return NextResponse.json({ error: "Cette opération a déjà été traitée ou n’est plus en attente. Actualisez la page." }, { status: 409 });
     return NextResponse.json({ ok: true, warning });
@@ -146,4 +147,15 @@ function isValidStudent(value: any, includeStatus: boolean): boolean {
     && typeof value.phone === "string" && value.phone.trim().length > 0 && value.phone.trim().length <= 40
     && isEmail(typeof value.guardianEmail === "string" ? value.guardianEmail.trim() : "")
     && (!includeStatus || studentStatuses.some(status => status === value.status));
+}
+
+function isValidRegistrationNumber(value: unknown): value is string {
+  return typeof value === "string" && /^[A-F0-9]{8}$/.test(value.trim().toUpperCase())
+    && /[A-F]/.test(value.trim().toUpperCase()) && /[0-9]/.test(value.trim());
+}
+
+function isValidDate(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.valueOf()) && date.toISOString().slice(0, 10) === value;
 }

@@ -42,6 +42,8 @@ export default function Students() {
     if (saving) return;
     const data = new FormData(event.currentTarget);
     const value: StudentForm = {
+      registrationNumber: String(data.get("registrationNumber") ?? ""),
+      enrolledAt: String(data.get("enrolledAt") ?? ""),
       name: String(data.get("name")),
       gender: data.get("gender") as "F" | "M",
       classId: String(data.get("classId")),
@@ -85,6 +87,10 @@ export default function Students() {
           <Field label="Sexe"><select name="gender" defaultValue={editing?.gender ?? "F"}><option value="F">Féminin</option><option value="M">Masculin</option></select></Field>
           <Field label="Classe"><select name="classId" defaultValue={classes.find(schoolClass => schoolClass.name === editing?.className)?.id ?? classes[0]?.id ?? ""} required>{classes.map(schoolClass => <option key={schoolClass.id} value={schoolClass.id}>{schoolClass.name}</option>)}</select></Field>
         </div>
+        {editing && <div className="form-row">
+          <Field label="Matricule"><input name="registrationNumber" defaultValue={editing.registrationNumber ?? ""} maxLength={8} minLength={8} pattern="(?=.*[A-Fa-f])(?=.*[0-9])[A-Fa-f0-9]{8}" title="8 caractères : lettres A à F et chiffres, avec au moins une lettre et un chiffre." onChange={event => { event.currentTarget.value = event.currentTarget.value.toUpperCase(); }} required/></Field>
+          <Field label="Date d’inscription"><input name="enrolledAt" type="date" defaultValue={editing.enrolledAt ?? ""} required/></Field>
+        </div>}
         <Field label="Nom du parent ou tuteur"><input name="guardian" defaultValue={editing?.guardian ?? ""} required/></Field>
         <div className="form-row">
           <Field label="Téléphone"><input name="phone" defaultValue={editing?.phone ?? ""} required/></Field>
