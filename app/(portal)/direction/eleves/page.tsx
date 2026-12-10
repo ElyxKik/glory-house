@@ -10,17 +10,17 @@ import { studentStatuses, type Student, type StudentForm } from "@/lib/types";
 export default function Students() {
   const { students, classes, addStudent, updateStudent, role } = useStore();
   const [query, setQuery] = useState("");
-  const [className, setClassName] = useState("");
+  const [classId, setClassId] = useState("");
   const [status, setStatus] = useState("");
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const [editing, setEditing] = useState<Student | null>(null);
   const modal = useModal();
   const list = useMemo(() => students.filter(student =>
-    (!className || student.className === className) &&
+    (!classId || classes.some(schoolClass => schoolClass.id === classId && schoolClass.name === student.className)) &&
     (!status || student.status === status) &&
     [student.name, student.registrationNumber ?? student.id, student.className, student.guardian].join(" ").toLowerCase().includes(query.toLowerCase())
-  ), [students, query, className, status]);
+  ), [students, classes, query, classId, status]);
 
   function openCreate() {
     setEditing(null);
@@ -72,7 +72,7 @@ export default function Students() {
     <section className="app-card table-card">
       <div className="table-tools">
         <SearchBox value={query} onChange={setQuery} placeholder="Nom, matricule, classe ou parent…"/>
-        <select aria-label="Classe" value={className} onChange={event => setClassName(event.target.value)}><option value="">Toutes les classes</option>{classes.map(schoolClass => <option key={schoolClass.id}>{schoolClass.name}</option>)}</select>
+        <select aria-label="Classe" value={classId} onChange={event => setClassId(event.target.value)}><option value="">Toutes les classes</option>{classes.map(schoolClass => <option key={schoolClass.id} value={schoolClass.id}>{schoolClass.name}</option>)}</select>
         <select aria-label="Statut" value={status} onChange={event => setStatus(event.target.value)}><option value="">Tous les statuts</option>{studentStatuses.map(value => <option key={value}>{value}</option>)}</select>
         <span>{list.length} résultat(s)</span>
       </div>
