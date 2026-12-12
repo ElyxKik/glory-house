@@ -8,7 +8,7 @@ import { Field, Modal, PageIntro, SearchBox, Status, useModal } from "@/componen
 import { studentStatuses, type Student, type StudentForm } from "@/lib/types";
 
 export default function Students() {
-  const { students, classes, addStudent, updateStudent, role } = useStore();
+  const { students, classes, addStudent, updateStudent } = useStore();
   const [query, setQuery] = useState("");
   const [classId, setClassId] = useState("");
   const [status, setStatus] = useState("");
@@ -68,7 +68,7 @@ export default function Students() {
   }
 
   return <>
-    <PageIntro title="Gestion des élèves" text={`${students.length} élèves enregistrés dans Glory House.`} action={role !== "finance" && <button className="btn primary" onClick={openCreate}><Plus/>Ajouter un élève</button>}/>
+    <PageIntro title="Gestion des élèves" text={`${students.length} élèves enregistrés dans Glory House.`} action={<button className="btn primary" onClick={openCreate}><Plus/>Ajouter un élève</button>}/>
     <section className="app-card table-card">
       <div className="table-tools">
         <SearchBox value={query} onChange={setQuery} placeholder="Nom, matricule, classe ou parent…"/>
@@ -77,12 +77,12 @@ export default function Students() {
         <span>{list.length} résultat(s)</span>
       </div>
       <div className="responsive-table"><table>
-        <thead><tr><th>MATRICULE</th><th>ÉLÈVE</th><th>CLASSE</th><th>PARENTS / TUTEUR</th><th>TÉLÉPHONE</th><th>STATUT</th>{role !== "finance" && <th>ACTIONS</th>}</tr></thead>
+        <thead><tr><th>MATRICULE</th><th>ÉLÈVE</th><th>CLASSE</th><th>PARENTS / TUTEUR</th><th>TÉLÉPHONE</th><th>STATUT</th><th>ACTIONS</th></tr></thead>
         <tbody>{list.map(student => <tr key={student.id}>
           <td><b>{student.registrationNumber ?? student.id}</b></td>
           <td><span className="avatar">{student.name.split(" ").map(name => name[0]).slice(0, 2)}</span><StudentNameLink id={student.id} name={student.name}/></td>
           <td>{student.className}</td><td>{student.guardian || "—"}</td><td>{student.phone}</td><td><Status value={student.status}/></td>
-          {role !== "finance" && <td><button className="btn ghost" onClick={() => openEdit(student)}><Pencil/>Modifier</button></td>}
+          <td><button className="btn ghost" onClick={() => openEdit(student)}><Pencil/>Modifier</button></td>
         </tr>)}</tbody>
       </table></div>
     </section>

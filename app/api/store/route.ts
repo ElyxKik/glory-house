@@ -47,7 +47,7 @@ export async function POST(request: Request) {
     if (!user) return NextResponse.json({ error: "Connexion requise." }, { status: 401 });
     const { data: profile } = await db.from("profiles").select("role").eq("id", user.id).single();
     const { action, value: v, id, amount, approved } = await request.json();
-    const permissions: Record<string, string[]> = { addStudent: ["direction", "principal_admin"], updateStudent: ["direction", "principal_admin"], addClass: ["direction", "principal_admin"], updateClass: ["direction", "principal_admin"], deleteClass: ["direction", "principal_admin"], addRequest: ["direction"], decideRequest: ["principal_admin"], addTransaction: ["finance"], decideTransaction: ["principal_admin"] };
+    const permissions: Record<string, string[]> = { addStudent: ["direction", "principal_admin", "finance"], updateStudent: ["direction", "principal_admin", "finance"], addClass: ["direction", "principal_admin"], updateClass: ["direction", "principal_admin"], deleteClass: ["direction", "principal_admin"], addRequest: ["direction"], decideRequest: ["principal_admin"], addTransaction: ["finance"], decideTransaction: ["principal_admin"] };
     if (!permissions[action]?.includes(profile?.role)) return NextResponse.json({ error: "Permission refusée." }, { status: 403 });
     let result;
     let warning: string | undefined;
