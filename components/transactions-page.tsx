@@ -3,7 +3,7 @@
 import type { Currency } from "@/lib/types";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Eye, ListChecks, Plus } from "lucide-react";
+import { Eye, ListChecks, Pencil, Plus } from "lucide-react";
 import { useStore } from "@/app/providers";
 import type { Transaction } from "@/lib/types";
 import { ApprovalActions } from "./approval-actions";
@@ -16,7 +16,7 @@ type PaymentHistory = { id: string; label: string; amount: number; currency: Cur
 type FeeSchedule = { studentId: string; className: string; level: string; currency: "USD"; installments: Installment[]; history: PaymentHistory[] };
 
 export function TransactionsPage({ mode = "all" }: { mode?: "all" | "payments" | "expenses" }) {
-  const { transactions, addTransaction, role } = useStore();
+  const { transactions, addTransaction, role, refresh } = useStore();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
   const [kind, setKind] = useState("");
@@ -32,6 +32,12 @@ export function TransactionsPage({ mode = "all" }: { mode?: "all" | "payments" |
   const [detailSchedule, setDetailSchedule] = useState<FeeSchedule | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
+  const [editingPayment, setEditingPayment] = useState<Transaction | null>(null);
+  const [editingLabel, setEditingLabel] = useState("");
+  const [editingAmount, setEditingAmount] = useState("");
+  const [editSaving, setEditSaving] = useState(false);
+  const editSavingRef = useRef(false);
+  const [editError, setEditError] = useState("");
   const modal = useModal();
   const filtered = useMemo(() => transactions.filter(transaction =>
     (mode === "all" || (mode === "payments" && transaction.category === "Paiement élève") || (mode === "expenses" && transaction.category !== "Paiement élève")) &&
@@ -150,6 +156,38 @@ export function TransactionsPage({ mode = "all" }: { mode?: "all" | "payments" |
     }
   }
 
+  function openEditPayment(transaction: Transaction) {
+    const separator = transaction.label.indexOf(" — ");
+    setEditingLabel(separator >= 0 ? transaction.label.slice(separator + 3) : transaction.label);
+    setEditingAmount(String(transaction.amount));
+    setEditError("");
+    setEditingPayment(transaction);
+  }
+
+  async function updatePayment(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingPayment || editSavingRef.current) return;
+    editSavingRef.current = true;
+    setEditSaving(true);
+    setEditError("");
+    try {
+      const response = await fetch("/api/student-fees", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ transactionId: editingPayment.id, amount: Number(editingAmount), label: editingLabel })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "Modification du paiement impossible.");
+      await refresh();
+      setEditingPayment(null);
+    } catch (error) {
+      setEditError(error instanceof Error ? error.message : "Modification du paiement impossible.");
+    } finally {
+      editSavingRef.current = false;
+      setEditSaving(false);
+    }
+  }
+
   return <>
     <PageIntro title={title} text="Les entrées sont enregistrées directement. Seules les sorties nécessitent une validation de l’Admin principale." action={mode === "payments" && role === "finance" ? <div className="form-actions"><Link className="btn ghost" href="/finance/tranches"><ListChecks/>Tranches</Link><button className="btn primary" onClick={openModal}><Plus/>Nouveau paiement</button></div> : role === "finance" && <button className="btn primary" onClick={openModal}><Plus/>Nouvelle opération</button>}/>
     <section className="app-card table-card">
@@ -160,7 +198,7 @@ export function TransactionsPage({ mode = "all" }: { mode?: "all" | "payments" |
         <span>{filtered.length} opération(s)</span>
       </div>
       <div className="responsive-table"><table>
-        <thead><tr><th>RÉFÉRENCE</th><th>OPÉRATION</th><th>CATÉGORIE</th>{mode === "payments" && <th>TRANCHE(S)</th>}<th>TYPE</th><th>MONTANT</th><th>DATE</th><th>STATUT</th>{mode === "payments" && <th>DÉTAIL</th>}{role === "principal_admin" && <th>ACTIONS</th>}</tr></thead>
+        <thead><tr><th>RÉFÉRENCE</th><th>OPÉRATION</th><th>CATÉGORIE</th>{mode === "payments" && <th>TRANCHE(S)</th>}<th>TYPE</th><th>MONTANT</th><th>DATE</th><th>STATUT</th>{mode === "payments" && <th>DÉTAIL</th>}{mode === "payments" && role === "finance" && <th>MODIFIER</th>}{role === "principal_admin" && <th>ACTIONS</th>}</tr></thead>
         <tbody>{filtered.map(transaction => <tr key={transaction.id}>
           <td><b>{transaction.id}</b></td><td><PaymentLabel label={transaction.label} studentId={transaction.studentId}/></td><td>{transaction.category}</td>
           {mode === "payments" && <td>{transaction.installments?.length ? transaction.installments.map(item => `T${item.number} : ${money(item.amount, transaction.currency)}`).join(" · ") : "—"}</td>}
@@ -168,6 +206,7 @@ export function TransactionsPage({ mode = "all" }: { mode?: "all" | "payments" |
           <td className={transaction.kind === "income" ? "amount-income" : "amount-expense"}><b>{transaction.kind === "income" ? "+" : "−"}{money(transaction.amount, transaction.currency)}</b></td>
           <td>{transaction.date}</td><td><Status value={transaction.status}/></td>
           {mode === "payments" && <td><button className="btn ghost small" onClick={() => { setDetailPayment(transaction); setDetailSchedule(null); }}><Eye/>Détails</button></td>}
+          {mode === "payments" && role === "finance" && <td>{transaction.status === "approved" && transaction.currency === "USD" && transaction.studentId ? <button className="btn ghost small" onClick={() => openEditPayment(transaction)}><Pencil/>Modifier</button> : "—"}</td>}
           {role === "principal_admin" && <td>{transaction.kind === "expense" && transaction.status === "pending" ? <ApprovalActions id={transaction.id} type="transaction" label={transaction.label}/> : <small>{transaction.kind === "income" ? "Entrée sans validation" : "Déjà traitée"}</small>}</td>}
         </tr>)}</tbody>
       </table></div>
@@ -245,6 +284,15 @@ export function TransactionsPage({ mode = "all" }: { mode?: "all" | "payments" |
         </>}
         <div className="form-actions"><button type="button" className="btn primary" onClick={() => { setDetailPayment(null); setDetailSchedule(null); }}>Fermer</button></div>
       </div>
+    </Modal>}
+    {editingPayment && <Modal title="Modifier le paiement élève" text="La répartition par tranche sera recalculée automatiquement après l’enregistrement." onClose={() => { if (!editSavingRef.current) setEditingPayment(null); }}>
+      <form className="app-form" onSubmit={updatePayment}>
+        <p><b>Élève :</b> <PaymentLabel label={editingPayment.label} studentId={editingPayment.studentId}/></p>
+        <Field label="Libellé du paiement"><input value={editingLabel} onChange={event => setEditingLabel(event.target.value)} maxLength={200} required/></Field>
+        <Field label="Montant payé (USD)"><input type="number" min="0.01" max="1000000" step="0.01" value={editingAmount} onChange={event => setEditingAmount(event.target.value)} required/></Field>
+        {editError && <p role="alert">{editError}</p>}
+        <div className="form-actions"><button type="button" className="btn ghost" disabled={editSaving} onClick={() => setEditingPayment(null)}>Annuler</button><button className="btn primary" aria-busy={editSaving} disabled={editSaving}>{editSaving ? "Enregistrement…" : "Enregistrer"}</button></div>
+      </form>
     </Modal>}
   </>;
 }

@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { sameOrigin } from "@/lib/same-origin";
 import { formatDate } from "@/lib/date";
 import { NextResponse } from "next/server";
 
@@ -60,6 +61,37 @@ export async function GET(request: Request) {
       installments: paymentAllocations.get(payment.id) ?? []
     }))
   }, { headers: { "Cache-Control": "no-store" } });
+}
+
+export async function PATCH(request: Request) {
+  if (!sameOrigin(request)) return NextResponse.json({ error: "Origine non autorisée." }, { status: 403 });
+  const { db, user, role } = await getFinanceUser();
+  if (!user) return NextResponse.json({ error: "Connexion requise." }, { status: 401 });
+  if (role !== "finance") return NextResponse.json({ error: "La modification d’un paiement est réservée à la Finance." }, { status: 403 });
+
+  try {
+    const body = await request.json();
+    const label = typeof body?.label === "string" ? body.label.trim() : "";
+    if (!isId(body?.transactionId) || typeof body?.amount !== "number" || !Number.isFinite(body.amount) || body.amount <= 0 || body.amount > 1_000_000 || !label || label.length > 200) {
+      return NextResponse.json({ error: "Vérifiez le montant et le libellé du paiement." }, { status: 400 });
+    }
+    const { error } = await db.rpc("update_student_fee_payment", {
+      p_transaction_id: body.transactionId,
+      p_amount: body.amount,
+      p_label: label,
+      p_updated_by: user.id
+    });
+    if (error) {
+      const message = error.message.includes("solde restant") ? "Le nouveau montant dépasse le solde restant des frais scolaires de cet élève."
+        : error.code === "42501" ? "Votre rôle ne permet pas de modifier ce paiement."
+        : error.code === "P0002" ? "Paiement introuvable ou non modifiable."
+        : "Modification du paiement impossible. Vérifiez les migrations Supabase.";
+      return NextResponse.json({ error: message }, { status: error.code === "42501" ? 403 : error.code === "P0002" ? 404 : 400 });
+    }
+    return NextResponse.json({ ok: true });
+  } catch {
+    return NextResponse.json({ error: "Modification du paiement impossible." }, { status: 400 });
+  }
 }
 
 function isId(value: unknown): value is string {
